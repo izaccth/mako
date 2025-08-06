@@ -1,0 +1,1 @@
+"""Graphical User Interface module for desktop application."""

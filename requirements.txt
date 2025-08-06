@@ -1,0 +1,49 @@
+# Core dependencies for real-time offline interpretation system
+
+# Machine Learning and AI
+torch>=2.0.0
+torchvision>=0.15.0
+torchaudio>=2.0.0
+transformers>=4.30.0
+accelerate>=0.20.0
+sentencepiece>=0.1.99
+
+# ASR Models
+faster-whisper>=0.7.0
+
+# Audio Processing
+sounddevice>=0.4.6
+librosa>=0.10.0
+webrtcvad>=2.0.10
+pyaudio>=0.2.11
+
+# GUI Framework
+PyQt6>=6.5.0
+
+# System Monitoring
+psutil>=5.9.0
+GPUtil>=1.4.0
+nvidia-ml-py>=11.495.46
+
+# Data Processing
+numpy>=1.24.0
+scipy>=1.10.0
+
+# Configuration and Serialization
+pydantic>=2.0.0
+PyYAML>=6.0
+
+# Logging and Utilities
+colorlog>=6.7.0
+tqdm>=4.65.0
+
+# Development and Testing
+pytest>=7.4.0
+pytest-cov>=4.1.0
+black>=23.0.0
+flake8>=6.0.0
+mypy>=1.4.0
+
+# Optional: For model optimization
+onnxruntime-gpu>=1.15.0
+ctranslate2>=3.17.0
