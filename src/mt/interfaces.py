@@ -1,43 +1,21 @@
 """Base interfaces for MT backend implementations."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
 from typing import List, Tuple, Optional
-from datetime import datetime
-
-
-@dataclass
-class TranslationResult:
-    """Standardized result container for MT processing."""
-    source_text: str
-    target_text: str
-    source_lang: str
-    target_lang: str
-    confidence: float
-    processing_time_ms: int
-    model_used: str
-    alternatives: List[str] = field(default_factory=list)
-
-
-@dataclass
-class ModelInfo:
-    """Information about a loaded translation model."""
-    name: str
-    version: str
-    size_mb: float
-    supported_languages: List[Tuple[str, str]]  # Language pairs for MT
-    device: str
+from src.audio.data_models import ASRResult, TranslationResult
+from src.models.data_models import ModelMetadata
 
 
 class IMTBackend(ABC):
     """Interface for MT backend implementations."""
     
     @abstractmethod
-    def load_model(self, source_lang: str, target_lang: str, device: str) -> bool:
+    def load_model(self, model_name: str, source_lang: str, target_lang: str, device: str = "auto") -> bool:
         """
         Load MT model for specified language pair.
         
         Args:
+            model_name: Name of the model to load
             source_lang: Source language code (e.g., 'th', 'en')
             target_lang: Target language code (e.g., 'en', 'th')
             device: Target device ('cuda', 'cpu', 'auto')
@@ -61,6 +39,32 @@ class IMTBackend(ABC):
         pass
     
     @abstractmethod
+    def translate_from_asr(self, asr_result: ASRResult) -> TranslationResult:
+        """
+        Translate text from ASR result.
+        
+        Args:
+            asr_result: ASRResult containing text to translate
+            
+        Returns:
+            TranslationResult with translation and metadata
+        """
+        pass
+    
+    @abstractmethod
+    def translate_batch(self, texts: List[str]) -> List[TranslationResult]:
+        """
+        Translate multiple texts in batch.
+        
+        Args:
+            texts: List of texts to translate
+            
+        Returns:
+            List of TranslationResult objects
+        """
+        pass
+    
+    @abstractmethod
     def get_supported_pairs(self) -> List[Tuple[str, str]]:
         """
         Get list of supported language pairs.
@@ -71,12 +75,12 @@ class IMTBackend(ABC):
         pass
     
     @abstractmethod
-    def get_model_info(self) -> ModelInfo:
+    def get_model_metadata(self) -> Optional[ModelMetadata]:
         """
-        Get information about the loaded model.
+        Get metadata about the loaded model.
         
         Returns:
-            ModelInfo with model details
+            ModelMetadata with model details, None if no model loaded
         """
         pass
     
@@ -93,4 +97,14 @@ class IMTBackend(ABC):
     @abstractmethod
     def unload_model(self) -> None:
         """Unload the current model to free resources."""
+        pass
+    
+    @abstractmethod
+    def get_health_status(self) -> dict:
+        """
+        Get health status of the MT backend.
+        
+        Returns:
+            Dictionary with health information
+        """
         pass

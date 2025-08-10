@@ -6,36 +6,116 @@ The real-time offline interpretation system is designed as a modular, pipeline-b
 
 The architecture follows a producer-consumer pattern with asynchronous processing pipelines, GPU acceleration where available, and intelligent fallback mechanisms for model selection. The system is designed to run entirely offline on consumer hardware (i7 gen 10, 32GB RAM, RTX 3070) while maintaining sub-2 second total processing latency.
 
+The development environment prioritizes modern Python tooling with `uv` as the primary package manager, providing fast dependency resolution, reproducible builds, and streamlined development workflows.
+
 ## Development Environment Setup
 
 ### Prerequisites
-- Python 3.9+ with virtual environment support
+- `uv` package manager (primary)
+- Python 3.11+ (managed via `uv python install`)
 - Git for version control
 - Ubuntu 24.04 LTS (recommended target platform)
 - CUDA 11.8+ for GPU acceleration (optional but recommended)
 
-### Environment Configuration
-The system uses a Python virtual environment to isolate dependencies and ensure consistent behavior across development and deployment environments.
+### Modern Python Environment with uv
 
-**Virtual Environment Structure:**
+The system uses `uv` for all Python environment management, providing fast, reliable dependency resolution and modern Python packaging standards.
+
+**Project Structure with uv**:
 ```
-int_env/                    # Virtual environment directory
-├── bin/                    # Executables and activation scripts
-├── lib/python3.x/         # Python packages and dependencies
-└── pyvenv.cfg             # Environment configuration
-
-Project Dependencies:
-├── requirements.txt        # Production dependencies
-├── setup.py               # Package configuration
-└── .python-version        # Python version specification
+realtime-interpretation/
+├── pyproject.toml          # Modern Python packaging with uv
+├── uv.lock                 # Locked dependencies for reproducibility
+├── README.md               # Setup instructions with uv commands
+├── src/                    # Source code
+├── tests/                  # Test suite
+└── .python-version         # Python version (managed by uv)
 ```
 
-**Key Dependencies:**
-- **ML/AI**: PyTorch, Transformers, Accelerate for model inference
-- **Audio**: SoundDevice, LibROSA, PyAudio for audio processing
-- **GUI**: PyQt6 for desktop interface
-- **System**: psutil, GPUtil for resource monitoring
-- **Development**: pytest, black, flake8 for testing and code quality
+**Key uv Commands for Development**:
+```bash
+# Environment setup
+uv python install 3.11
+uv venv
+uv sync
+
+# Dependency management
+uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+uv add transformers accelerate faster-whisper
+uv add PyQt6 sounddevice librosa psutil GPUtil
+
+# Development dependencies
+uv add --dev pytest black flake8 mypy
+
+# Running the application
+uv run python -m src.main
+
+# Running tests
+uv run pytest
+
+# Building the project
+uv build
+```
+
+**pyproject.toml Configuration**:
+```toml
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "realtime-interpretation"
+version = "0.1.0"
+description = "Real-time offline Thai-English interpretation system"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.0.0",
+    "transformers>=4.30.0",
+    "accelerate>=0.20.0",
+    "faster-whisper>=0.7.0",
+    "PyQt6>=6.5.0",
+    "sounddevice>=0.4.6",
+    "librosa>=0.10.0",
+    "psutil>=5.9.0",
+    "GPUtil>=1.4.0",
+    "numpy>=1.24.0",
+    "scipy>=1.10.0"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+    "flake8>=6.0.0",
+    "mypy>=1.0.0"
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+    "flake8>=6.0.0",
+    "mypy>=1.0.0"
+]
+```
+
+### System Dependencies with uv Integration
+
+**System Dependencies (Ubuntu 24)**:
+```bash
+# Audio system
+sudo apt install pulseaudio pulseaudio-utils alsa-utils
+sudo apt install portaudio19-dev python3-pyaudio
+
+# CUDA support (if not already installed)
+sudo apt install nvidia-cuda-toolkit
+
+# GUI dependencies
+sudo apt install python3-pyqt6 python3-pyqt6.qtmultimedia
+
+# Install uv if not available
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
 ## Architecture
 
@@ -103,15 +183,39 @@ sequenceDiagram
 - `AudioCapture`: Manages microphone input and device selection
 - `AudioBuffer`: Implements circular buffer for continuous audio streaming
 - `AudioPreprocessor`: Handles noise reduction, normalization, and format conversion
+- `VoiceActivityDetector`: Detects speech segments in audio stream
 
 **Interfaces**:
 ```python
-class IAudioProcessor:
-    def start_capture(self, device_id: Optional[str] = None) -> bool
-    def stop_capture(self) -> None
-    def get_audio_chunk(self, duration_ms: int) -> np.ndarray
-    def get_audio_level(self) -> float
-    def is_speech_detected(self) -> bool
+from abc import ABC, abstractmethod
+from typing import Optional
+import numpy as np
+
+class IAudioProcessor(ABC):
+    @abstractmethod
+    def start_capture(self, device_id: Optional[str] = None) -> bool:
+        """Start audio capture from specified device"""
+        pass
+    
+    @abstractmethod
+    def stop_capture(self) -> None:
+        """Stop audio capture and cleanup resources"""
+        pass
+    
+    @abstractmethod
+    def get_audio_chunk(self, duration_ms: int) -> np.ndarray:
+        """Get audio chunk of specified duration"""
+        pass
+    
+    @abstractmethod
+    def get_audio_level(self) -> float:
+        """Get current audio input level (0.0-1.0)"""
+        pass
+    
+    @abstractmethod
+    def is_speech_detected(self) -> bool:
+        """Check if speech is currently detected"""
+        pass
 ```
 
 **Technical Specifications**:
@@ -152,11 +256,46 @@ class IAudioProcessor:
 
 **Interfaces**:
 ```python
-class IASRBackend:
-    def load_model(self, model_path: str, device: str) -> bool
-    def transcribe(self, audio: np.ndarray) -> ASRResult
-    def get_supported_languages(self) -> List[str]
-    def get_model_info(self) -> ModelInfo
+from abc import ABC, abstractmethod
+from typing import List
+from dataclasses import dataclass
+
+@dataclass
+class ASRResult:
+    text: str
+    confidence: float
+    language: str
+    processing_time_ms: int
+    model_used: str
+    alternatives: List[str]
+
+@dataclass
+class ModelInfo:
+    name: str
+    version: str
+    size_mb: int
+    supported_languages: List[str]
+
+class IASRBackend(ABC):
+    @abstractmethod
+    def load_model(self, model_path: str, device: str) -> bool:
+        """Load ASR model on specified device"""
+        pass
+    
+    @abstractmethod
+    def transcribe(self, audio: np.ndarray) -> ASRResult:
+        """Transcribe audio to text"""
+        pass
+    
+    @abstractmethod
+    def get_supported_languages(self) -> List[str]:
+        """Get list of supported language codes"""
+        pass
+    
+    @abstractmethod
+    def get_model_info(self) -> ModelInfo:
+        """Get model information and metadata"""
+        pass
 ```
 
 ### MT Pipeline Component
@@ -192,11 +331,40 @@ class IASRBackend:
 
 **Interfaces**:
 ```python
-class IMTBackend:
-    def load_model(self, source_lang: str, target_lang: str, device: str) -> bool
-    def translate(self, text: str) -> TranslationResult
-    def get_supported_pairs(self) -> List[Tuple[str, str]]
-    def get_model_info(self) -> ModelInfo
+from typing import Tuple, List
+from dataclasses import dataclass
+
+@dataclass
+class TranslationResult:
+    source_text: str
+    target_text: str
+    source_lang: str
+    target_lang: str
+    confidence: float
+    processing_time_ms: int
+    model_used: str
+    alternatives: List[str]
+
+class IMTBackend(ABC):
+    @abstractmethod
+    def load_model(self, source_lang: str, target_lang: str, device: str) -> bool:
+        """Load MT model for specified language pair"""
+        pass
+    
+    @abstractmethod
+    def translate(self, text: str) -> TranslationResult:
+        """Translate text from source to target language"""
+        pass
+    
+    @abstractmethod
+    def get_supported_pairs(self) -> List[Tuple[str, str]]:
+        """Get list of supported language pairs"""
+        pass
+    
+    @abstractmethod
+    def get_model_info(self) -> ModelInfo:
+        """Get model information and metadata"""
+        pass
 ```
 
 ### Model Manager Component
@@ -214,6 +382,7 @@ class IMTBackend:
 - `ModelCache`: LRU cache with memory-aware eviction
 - `ModelLoader`: Handles model downloading and validation
 - `ResourceAllocator`: Manages GPU/CPU resource distribution
+- `ModelHealthMonitor`: Tracks model performance and errors
 
 ### Resource Monitor Component
 
@@ -230,37 +399,46 @@ class IMTBackend:
 - `ResourceMonitor`: Main monitoring service
 - `PerformanceOptimizer`: Dynamic optimization decisions
 - `ThermalManager`: GPU temperature management
+- `MemoryManager`: RAM and GPU memory optimization
 
 ### GUI Controller Component
 
-**Purpose**: Desktop application interface built with modern GUI framework.
+**Purpose**: Desktop application interface built with PyQt6 for modern, responsive UI.
 
-**Framework Selection**: **PyQt6** or **Tkinter** (for broader compatibility)
+**Framework Selection**: **PyQt6**
 - Cross-platform support (Ubuntu 24 primary)
 - Native look and feel
-- Good performance for real-time updates
-- Accessibility support
+- Excellent performance for real-time updates
+- Built-in accessibility support
+- Modern styling capabilities
 
 **Key UI Components**:
 - Main translation window with source/target panels
 - Language direction toggle (Thai↔English)
-- Audio level visualization
-- Processing status indicators
+- Real-time audio level visualization
+- Processing status indicators with progress bars
 - Settings dialog for model configuration
-- Translation history panel
+- Translation history panel with search
+- Resource usage indicators
 
 **Key Classes**:
 - `MainWindow`: Primary application window
-- `AudioVisualization`: Real-time audio level display
-- `TranslationPanel`: Text display with formatting
-- `SettingsDialog`: Configuration interface
+- `AudioVisualization`: Real-time audio level display with waveform
+- `TranslationPanel`: Text display with proper Thai font rendering
+- `SettingsDialog`: Configuration interface with model selection
 - `StatusIndicator`: Processing state visualization
+- `HistoryPanel`: Translation history with search and export
 
 ## Data Models
 
 ### Core Data Structures
 
 ```python
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import List, Optional
+import numpy as np
+
 @dataclass
 class AudioChunk:
     data: np.ndarray
@@ -268,6 +446,7 @@ class AudioChunk:
     timestamp: float
     duration_ms: int
     is_speech: bool
+    audio_level: float
 
 @dataclass
 class ASRResult:
@@ -277,6 +456,7 @@ class ASRResult:
     processing_time_ms: int
     model_used: str
     alternatives: List[str] = field(default_factory=list)
+    timestamp: datetime = field(default_factory=datetime.now)
 
 @dataclass
 class TranslationResult:
@@ -288,6 +468,7 @@ class TranslationResult:
     processing_time_ms: int
     model_used: str
     alternatives: List[str] = field(default_factory=list)
+    timestamp: datetime = field(default_factory=datetime.now)
 
 @dataclass
 class SystemMetrics:
@@ -297,6 +478,16 @@ class SystemMetrics:
     gpu_temperature: float
     total_processing_time_ms: int
     timestamp: datetime
+    active_models: List[str] = field(default_factory=list)
+
+@dataclass
+class ProcessingSession:
+    session_id: str
+    start_time: datetime
+    language_pair: str
+    translations: List[TranslationResult] = field(default_factory=list)
+    total_processing_time: int = 0
+    average_confidence: float = 0.0
 ```
 
 ### Configuration Schema
@@ -308,6 +499,7 @@ class ASRConfig:
     fallback_models: List[str] = field(default_factory=lambda: ["thonburian_whisper", "faster_whisper"])
     device_preference: str = "cuda"  # cuda, cpu, auto
     confidence_threshold: float = 0.7
+    max_processing_time_ms: int = 1500
 
 @dataclass
 class MTConfig:
@@ -315,14 +507,34 @@ class MTConfig:
     fallback_models: List[str] = field(default_factory=lambda: ["m2m_100", "nllb_200"])
     device_preference: str = "cuda"
     confidence_threshold: float = 0.8
+    max_processing_time_ms: int = 500
+
+@dataclass
+class AudioConfig:
+    sample_rate: int = 16000
+    buffer_size: int = 4096
+    channels: int = 1
+    device_id: Optional[str] = None
+    noise_reduction: bool = True
+    auto_gain_control: bool = True
 
 @dataclass
 class SystemConfig:
     max_memory_usage_gb: int = 12
     max_gpu_temperature: int = 75
-    audio_sample_rate: int = 16000
     processing_timeout_ms: int = 2000
     enable_logging: bool = True
+    log_level: str = "INFO"
+    model_cache_size: int = 3
+    
+@dataclass
+class UIConfig:
+    theme: str = "light"  # light, dark, auto
+    font_size: int = 12
+    show_confidence: bool = True
+    show_processing_time: bool = True
+    auto_scroll_history: bool = True
+    max_history_items: int = 100
 ```
 
 ## Error Handling
@@ -333,59 +545,174 @@ class SystemConfig:
    - Automatic fallback to next available model
    - User notification with suggested actions
    - Graceful degradation to CPU-only mode
+   - Model re-download if corruption detected
 
 2. **Audio Input Errors**:
-   - Device reconnection attempts
-   - Alternative audio device selection
+   - Device reconnection attempts with exponential backoff
+   - Alternative audio device selection dialog
    - Clear user guidance for troubleshooting
+   - Fallback to system default audio device
 
 3. **Processing Timeout Errors**:
    - Partial result return when possible
    - Resource optimization suggestions
    - Model switching recommendations
+   - Performance mode adjustment
 
 4. **Resource Exhaustion**:
    - Automatic garbage collection
-   - Model cache eviction
-   - Performance mode switching
+   - Model cache eviction (LRU)
+   - Performance mode switching (GPU to CPU)
+   - Memory usage warnings and suggestions
+
+5. **Network/Dependency Errors**:
+   - Offline mode enforcement
+   - Local model validation
+   - Dependency version checking
+   - Clear error messages with uv-based solutions
 
 ### Error Recovery Mechanisms
 
 ```python
+from enum import Enum
+from typing import Optional, List, Any
+
+class ErrorSeverity(Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+@dataclass
+class ErrorContext:
+    error_type: str
+    severity: ErrorSeverity
+    component: str
+    message: str
+    suggested_actions: List[str]
+    timestamp: datetime
+
 class ErrorRecoveryManager:
-    def handle_model_failure(self, model_type: str, error: Exception) -> bool
-    def handle_resource_exhaustion(self, resource_type: str) -> bool
-    def handle_timeout(self, pipeline_stage: str) -> Optional[Any]
-    def suggest_user_actions(self, error_context: ErrorContext) -> List[str]
+    def handle_model_failure(self, model_type: str, error: Exception) -> bool:
+        """Handle model loading/inference failures with fallback"""
+        pass
+    
+    def handle_resource_exhaustion(self, resource_type: str) -> bool:
+        """Handle memory/GPU exhaustion with optimization"""
+        pass
+    
+    def handle_timeout(self, pipeline_stage: str) -> Optional[Any]:
+        """Handle processing timeouts with partial results"""
+        pass
+    
+    def suggest_user_actions(self, error_context: ErrorContext) -> List[str]:
+        """Generate user-friendly action suggestions"""
+        pass
+    
+    def log_error_with_context(self, error: Exception, context: ErrorContext) -> None:
+        """Log errors with full context for debugging"""
+        pass
 ```
 
 ## Testing Strategy
 
-### Unit Testing
-- Individual component testing with mocked dependencies
-- Model backend testing with sample audio/text data
-- Configuration validation testing
-- Error handling pathway testing
+### Unit Testing with uv
 
-### Integration Testing
-- End-to-end pipeline testing with real audio samples
-- Model switching and fallback testing
-- Resource management under load testing
-- GUI interaction testing
+```bash
+# Run all tests
+uv run pytest
 
-### Performance Testing
-- Latency benchmarking for each pipeline stage
-- Memory usage profiling under continuous operation
-- GPU utilization optimization testing
-- Thermal management validation
+# Run with coverage
+uv run pytest --cov=src --cov-report=html
+
+# Run specific test categories
+uv run pytest tests/unit/
+uv run pytest tests/integration/
+uv run pytest tests/performance/
+```
+
+### Test Categories
+
+1. **Unit Testing**:
+   - Individual component testing with mocked dependencies
+   - Model backend testing with sample audio/text data
+   - Configuration validation testing
+   - Error handling pathway testing
+   - Data model validation testing
+
+2. **Integration Testing**:
+   - End-to-end pipeline testing with real audio samples
+   - Model switching and fallback testing
+   - Resource management under load testing
+   - GUI interaction testing with PyQt6
+   - Audio device integration testing
+
+3. **Performance Testing**:
+   - Latency benchmarking for each pipeline stage
+   - Memory usage profiling under continuous operation
+   - GPU utilization optimization testing
+   - Thermal management validation
+   - Concurrent processing testing
+
+4. **System Testing**:
+   - Full application testing on target hardware
+   - Long-running stability testing (30+ minutes)
+   - Resource exhaustion recovery testing
+   - Model corruption and recovery testing
 
 ### Test Data Requirements
-- Thai speech samples (male/female voices, different accents)
-- English speech samples with varying clarity
-- Edge cases: background noise, multiple speakers, rapid speech
-- Stress test scenarios: continuous 30+ minute operation
 
-## Hardware and Software Recommendations
+- **Thai Speech Samples**: Male/female voices, different accents, various speaking speeds
+- **English Speech Samples**: Clear and noisy environments, different accents
+- **Edge Cases**: Background noise, multiple speakers, rapid speech, whispers
+- **Stress Test Scenarios**: Continuous operation, rapid language switching
+- **Model Test Data**: Corrupted models, missing models, version mismatches
+
+### Test Infrastructure
+
+```python
+# conftest.py for pytest configuration
+import pytest
+from unittest.mock import Mock
+import numpy as np
+
+@pytest.fixture
+def sample_audio():
+    """Generate sample audio data for testing"""
+    return np.random.rand(16000).astype(np.float32)
+
+@pytest.fixture
+def mock_asr_backend():
+    """Mock ASR backend for testing"""
+    mock = Mock()
+    mock.transcribe.return_value = ASRResult(
+        text="สวัสดี",
+        confidence=0.95,
+        language="th",
+        processing_time_ms=800,
+        model_used="mock_asr",
+        alternatives=[]
+    )
+    return mock
+
+@pytest.fixture
+def mock_mt_backend():
+    """Mock MT backend for testing"""
+    mock = Mock()
+    mock.translate.return_value = TranslationResult(
+        source_text="สวัสดี",
+        target_text="Hello",
+        source_lang="th",
+        target_lang="en",
+        confidence=0.92,
+        processing_time_ms=300,
+        model_used="mock_mt",
+        alternatives=[]
+    )
+    return mock
+```
+
+## Hardware and Software Optimization
 
 ### Optimized Configuration for Target Hardware
 
@@ -393,46 +720,66 @@ class ErrorRecoveryManager:
 - Thread pool size: 8 threads (matching core count)
 - Process affinity for audio capture thread
 - NUMA-aware memory allocation
+- Async processing pipelines to prevent blocking
 
 **Memory Optimization (32GB RAM)**:
 - Model cache limit: 8GB
 - Audio buffer allocation: 512MB
 - System reserve: 12GB for OS and other applications
+- Intelligent model swapping based on usage patterns
 
 **GPU Optimization (RTX 3070)**:
 - CUDA memory management with 6GB allocation limit
 - Mixed precision inference (FP16) for compatible models
 - Temperature monitoring with 75°C throttling threshold
+- Dynamic batch sizing based on available memory
 
-### Software Environment Setup
+### Development Workflow with uv
 
-**Python Environment**:
+**Initial Setup**:
 ```bash
-# Python 3.9+ recommended
-python -m venv interpretation_env
-source interpretation_env/bin/activate
+# Clone repository
+git clone <repository-url>
+cd realtime-interpretation
 
-# Core dependencies
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-pip install transformers accelerate
-pip install faster-whisper
-pip install sentencepiece
-pip install PyQt6
-pip install sounddevice librosa
-pip install psutil GPUtil
+# Install uv if not available
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Setup Python and environment
+uv python install 3.11
+uv sync
+
+# Install system dependencies
+sudo apt update
+sudo apt install pulseaudio pulseaudio-utils alsa-utils portaudio19-dev
+sudo apt install python3-pyqt6 python3-pyqt6.qtmultimedia
+
+# Run the application
+uv run python -m src.main
 ```
 
-**System Dependencies (Ubuntu 24)**:
+**Development Commands**:
 ```bash
-# Audio system
-sudo apt install pulseaudio pulseaudio-utils alsa-utils
-sudo apt install portaudio19-dev python3-pyaudio
+# Add new dependency
+uv add <package-name>
 
-# CUDA support (if not already installed)
-sudo apt install nvidia-cuda-toolkit
+# Add development dependency
+uv add --dev <package-name>
 
-# GUI dependencies
-sudo apt install python3-pyqt6 python3-pyqt6.qtmultimedia
+# Update dependencies
+uv sync --upgrade
+
+# Run tests
+uv run pytest
+
+# Format code
+uv run black src/ tests/
+
+# Type checking
+uv run mypy src/
+
+# Build package
+uv build
 ```
 
 **Model Storage Structure**:
@@ -440,14 +787,20 @@ sudo apt install python3-pyqt6 python3-pyqt6.qtmultimedia
 ~/.cache/interpretation_models/
 ├── asr/
 │   ├── pythaiASR/
+│   │   ├── model.bin
+│   │   ├── config.json
+│   │   └── tokenizer.json
 │   ├── thonburian_whisper/
 │   └── faster_whisper/
 ├── mt/
 │   ├── marianmt_opus/
+│   │   ├── th-en/
+│   │   └── en-th/
 │   ├── m2m_100/
 │   └── nllb_200/
 └── config/
-    └── model_registry.json
+    ├── model_registry.json
+    └── performance_profiles.json
 ```
 
-This design provides a robust, scalable foundation for the real-time offline interpretation system while optimizing for the specified hardware constraints and performance requirements.
+This design provides a robust, scalable foundation for the real-time offline interpretation system while leveraging modern Python tooling with uv for efficient development and deployment workflows.

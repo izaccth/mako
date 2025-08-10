@@ -1,9 +1,7 @@
-"""Automatic Speech Recognition module with multiple backend support."""
+"""ASR (Automatic Speech Recognition) module."""
 
-from .interfaces import IASRBackend, ASRResult, ModelInfo
+from .interfaces import IASRBackend
 
 __all__ = [
-    'IASRBackend',
-    'ASRResult', 
-    'ModelInfo'
+    'IASRBackend'
 ]

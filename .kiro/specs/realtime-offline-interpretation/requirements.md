@@ -2,31 +2,31 @@
 
 ## Introduction
 
-This document outlines the requirements for a real-time offline interpretation system that converts speech in one language to text in another language. The initial phase:
-    - focuses on Thai-English language pairs
-    - The system uses an ASR (Automatic Speech Recognition) + MT (Machine Translation) approach, running entirely offline on local hardware.
-The mature phase:
-    - the system designed to scale to 4-5 language pairs in the mature state
-    - the system can be configured to use different Hybrid or speech to speech models
-The UI should resemble professional AV device's console that provide extensive information, monitoring and control over the system.
+This document outlines the requirements for a real-time offline interpretation system that converts speech in one language to text in another language. The system focuses on Thai-English language pairs initially, with the capability to scale to 4-5 language pairs in the mature state. The system uses an ASR (Automatic Speech Recognition) + MT (Machine Translation) approach, running entirely offline on local hardware.
 
-## Development Environment Requirements
+The UI should resemble a professional AV device's console that provides extensive information, monitoring and control over the system. The development environment prioritizes modern Python tooling with `uv` as the primary package manager and environment management tool, providing fast, reliable dependency management and reproducible builds.
 
-### Development Setup Requirements
+## Requirements
 
-**User Story:** As a developer, I want a consistent and isolated development environment, so that I can develop and test the system reliably across different machines.
+### Requirement 1
+
+**User Story:** As a developer, I want a modern, fast development environment using uv, so that I can develop and test the system efficiently with minimal setup time and maximum reliability.
 
 #### Acceptance Criteria
 
-1. WHEN setting up the development environment THEN the system SHALL use Python virtual environments for dependency isolation
-2. WHEN installing dependencies THEN the system SHALL use requirements.txt for reproducible builds
-3. WHEN running tests THEN the system SHALL execute in the same environment as production code
-4. WHEN multiple developers work on the project THEN they SHALL have identical dependency versions
-5. IF system dependencies are missing THEN the setup process SHALL provide clear installation instructions
+1. WHEN setting up the development environment THEN the system SHALL use `uv` for Python version management and virtual environments
+2. WHEN installing dependencies THEN the system SHALL use `uv add` with `pyproject.toml` for reproducible builds and modern Python packaging
+3. WHEN creating virtual environments THEN the system SHALL use `uv venv` for fast environment creation and management
+4. WHEN running the application THEN the system SHALL support `uv run python -m src.main` for direct execution without manual environment activation
+5. WHEN running tests THEN the system SHALL support `uv run pytest` for seamless test execution
+6. WHEN building the project THEN the system SHALL use `uv build` for wheel and sdist generation
+7. WHEN syncing dependencies THEN the system SHALL use `uv sync` for fast, reproducible environment setup
+8. IF `uv` is not available THEN the system SHALL provide fallback instructions for `pip` and `venv` setup
+9. WHEN multiple developers work on the project THEN they SHALL have identical dependency versions through `uv.lock`
 
-### System Dependencies Requirements
+### Requirement 2
 
-**User Story:** As a developer, I want clear system dependency requirements, so that I can set up the development environment on different platforms.
+**User Story:** As a developer, I want clear system dependency requirements with uv-first tooling, so that I can set up the development environment efficiently on different platforms.
 
 #### Acceptance Criteria
 
@@ -34,11 +34,11 @@ The UI should resemble professional AV device's console that provide extensive i
 2. WHEN setting up audio processing THEN the system SHALL require PortAudio and ALSA libraries
 3. WHEN enabling GPU acceleration THEN the system SHALL support CUDA 11.8+ installation
 4. WHEN installing GUI components THEN the system SHALL require PyQt6 system packages
-5. IF dependencies are missing THEN the system SHALL fail gracefully with informative error messages
-   
-## Requirements
+5. WHEN setting up the Python environment THEN the system SHALL use `uv python install 3.11` for Python version management
+6. WHEN installing Python dependencies THEN the system SHALL use `uv add` for all package installations
+7. IF dependencies are missing THEN the system SHALL fail gracefully with informative error messages and uv-based solutions
 
-### Requirement 1
+### Requirement 3
 
 **User Story:** As a user, I want to speak in Thai and receive real-time English text translation, so that I can communicate across language barriers without internet connectivity.
 
@@ -50,7 +50,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. WHEN English translation is complete THEN the system SHALL display the result with confidence score
 5. IF no speech is detected for 2 seconds THEN the system SHALL indicate ready state and prepare for next input
 
-### Requirement 2
+### Requirement 4
 
 **User Story:** As a user, I want to speak in English and receive real-time Thai text translation, so that I can communicate in the reverse direction.
 
@@ -62,7 +62,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. WHEN Thai translation is complete THEN the system SHALL display the result with proper Thai script rendering
 5. IF translation confidence is low (<0.7) THEN the system SHALL indicate uncertainty to the user
 
-### Requirement 3
+### Requirement 5
 
 **User Story:** As a user, I want the system to work completely offline, so that I can use it in environments without internet connectivity.
 
@@ -73,7 +73,7 @@ The UI should resemble professional AV device's console that provide extensive i
 3. WHEN translating text THEN the system SHALL use only locally stored translation models
 4. IF internet is unavailable THEN the system SHALL continue to function normally
 
-### Requirement 4
+### Requirement 6
 
 **User Story:** As a system administrator, I want to configure different ASR models, so that I can optimize performance for different use cases.
 
@@ -85,7 +85,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. WHEN switching ASR models THEN the system SHALL reload without requiring restart
 5. IF model loading fails THEN the system SHALL display clear error messages
 
-### Requirement 5
+### Requirement 7
 
 **User Story:** As a system administrator, I want to configure different MT models, so that I can balance translation quality and performance.
 
@@ -97,7 +97,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. WHEN switching MT models THEN the system SHALL update translation pipeline without restart
 5. IF translation model fails THEN the system SHALL display error and suggest alternatives
 
-### Requirement 6
+### Requirement 8
 
 **User Story:** As a user, I want the system to provide real-time feedback, so that I know when it's listening and processing my speech.
 
@@ -109,7 +109,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. WHEN MT is translating THEN the system SHALL show "Translating..." status
 5. WHEN processing is complete THEN the system SHALL return to ready state
 
-### Requirement 7
+### Requirement 9
 
 **User Story:** As a user, I want the system to handle audio input efficiently, so that there are no delays or audio dropouts during speech.
 
@@ -121,7 +121,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. IF audio input fails THEN the system SHALL attempt to reconnect to microphone
 5. WHEN multiple audio devices exist THEN the system SHALL allow device selection
 
-### Requirement 8
+### Requirement 10
 
 **User Story:** As a developer, I want the system architecture to be extensible, so that additional language pairs can be added in future phases.
 
@@ -133,7 +133,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. IF new models are added THEN the system SHALL detect and load them automatically
 5. WHEN scaling to 4-5 pairs THEN the system SHALL maintain performance requirements
 
-### Requirement 9
+### Requirement 11
 
 **User Story:** As a user, I want the system to run efficiently on my hardware, so that it doesn't consume excessive resources or overheat my system.
 
@@ -146,7 +146,7 @@ The UI should resemble professional AV device's console that provide extensive i
 5. WHEN processing continuously for >30 minutes THEN the system SHALL maintain <80% CPU usage and stable memory footprint
 6. WHEN GPU temperature exceeds 75°C THEN the system SHALL throttle processing to prevent overheating
 
-### Requirement 10
+### Requirement 12
 
 **User Story:** As a user, I want a simple and intuitive graphical interface, so that I can use the system without technical expertise.
 
@@ -161,7 +161,7 @@ The UI should resemble professional AV device's console that provide extensive i
 7. WHEN system is ready THEN the interface SHALL show large, prominent "Start Speaking" button
 8. IF configuration is needed THEN the system SHALL provide settings dialog with model selection options
 
-### Requirement 11
+### Requirement 13
 
 **User Story:** As a system administrator, I want comprehensive model management capabilities, so that I can optimize the system for different deployment scenarios.
 
@@ -173,7 +173,7 @@ The UI should resemble professional AV device's console that provide extensive i
 4. IF model files are corrupted THEN the system SHALL detect and re-download automatically
 5. WHEN multiple model versions exist THEN the system SHALL allow version selection and rollback
 
-### Requirement 12
+### Requirement 14
 
 **User Story:** As a developer, I want comprehensive logging and monitoring, so that I can troubleshoot issues and optimize performance.
 
@@ -183,8 +183,9 @@ The UI should resemble professional AV device's console that provide extensive i
 2. WHEN errors occur THEN the system SHALL capture detailed error context and stack traces
 3. WHEN performance degrades THEN the system SHALL log resource usage metrics
 4. IF memory usage spikes THEN the system SHALL trigger garbage collection and log memory state
-5. WHEN models fail to load THEN the system SHALL log specific failure reasons and suggested fixes##
-# Requirement 13
+5. WHEN models fail to load THEN the system SHALL log specific failure reasons and suggested fixes
+
+### Requirement 15
 
 **User Story:** As a user, I want comprehensive UI controls and feedback, so that I can effectively control and monitor the interpretation process.
 
@@ -198,7 +199,7 @@ The UI should resemble professional AV device's console that provide extensive i
 6. WHEN adjusting settings THEN the system SHALL provide sliders for audio sensitivity and processing thresholds
 7. IF system performance is poor THEN the interface SHALL show resource usage indicators and optimization suggestions
 
-### Requirement 14
+### Requirement 16
 
 **User Story:** As a user, I want keyboard shortcuts and accessibility features, so that I can use the system efficiently and inclusively.
 

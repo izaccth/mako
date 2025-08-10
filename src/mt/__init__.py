@@ -1,9 +1,7 @@
-"""Machine Translation module with multiple backend support."""
+"""MT (Machine Translation) module."""
 
-from .interfaces import IMTBackend, TranslationResult, ModelInfo
+from .interfaces import IMTBackend
 
 __all__ = [
-    'IMTBackend',
-    'TranslationResult',
-    'ModelInfo'
+    'IMTBackend'
 ]

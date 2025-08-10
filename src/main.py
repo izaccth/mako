@@ -1,10 +1,12 @@
 """Main entry point for the real-time offline interpretation system."""
 
 import sys
+import asyncio
 import argparse
 from pathlib import Path
 
 from .config import setup_logging, get_config_manager, get_logger
+from .app_orchestrator import ApplicationOrchestrator, application_context
 
 
 def setup_application() -> bool:
@@ -22,24 +24,30 @@ def setup_application() -> bool:
         logger.info("Starting Real-time Offline Interpretation System")
         logger.info(f"Python version: {sys.version}")
         
-        # Load configuration
-        config_manager = get_config_manager()
-        config = config_manager.config
-        
-        logger.info(f"Application version: {config.version}")
-        logger.info(f"Configuration loaded from: {config_manager.config_file}")
-        
-        # Log system information
-        logger.info(f"ASR primary model: {config.asr.primary_model}")
-        logger.info(f"MT primary model: {config.mt.primary_model}")
-        logger.info(f"Device preference: {config.asr.device_preference}")
-        logger.info(f"Max memory usage: {config.system.max_memory_usage_gb}GB")
-        
         return True
         
     except Exception as e:
         print(f"Failed to setup application: {e}", file=sys.stderr)
         return False
+
+
+async def run_application(config_file: Path = None) -> int:
+    """
+    Run the main application using the orchestrator.
+    
+    Args:
+        config_file: Optional path to configuration file
+        
+    Returns:
+        Exit code (0 for success, non-zero for error)
+    """
+    try:
+        async with application_context(config_file) as orchestrator:
+            return await orchestrator.run()
+    except Exception as e:
+        logger = get_logger(__name__)
+        logger.error(f"Application runtime error: {e}")
+        return 1
 
 
 def main():
@@ -122,35 +130,23 @@ Examples:
                 logger.error("Failed to reset configuration")
                 sys.exit(1)
         
-        # Start GUI application (placeholder)
-        logger.info("Starting GUI application...")
-        logger.info("GUI implementation will be added in subsequent tasks")
+        # Start main application
+        logger.info("Starting main application with orchestrator...")
         
-        # For now, just show configuration summary
-        config_manager = get_config_manager(args.config_file)
-        summary = config_manager.get_config_summary()
+        # Run the application using asyncio
+        if sys.platform == "win32":
+            # Windows-specific event loop policy
+            asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
         
-        print("\n=== Real-time Offline Interpretation System ===")
-        print("Configuration Summary:")
-        for key, value in summary.items():
-            print(f"  {key}: {value}")
-        
-        print("\nSystem is ready. GUI implementation pending.")
-        print("Press Ctrl+C to exit.")
-        
-        # Keep application running
-        try:
-            import time
-            while True:
-                time.sleep(1)
-        except KeyboardInterrupt:
-            logger.info("Application shutdown requested")
+        exit_code = asyncio.run(run_application(args.config_file))
+        sys.exit(exit_code)
     
+    except KeyboardInterrupt:
+        logger.info("Application shutdown requested by user")
+        sys.exit(0)
     except Exception as e:
         logger.error(f"Application error: {e}")
         sys.exit(1)
-    
-    logger.info("Application shutdown complete")
 
 
 if __name__ == "__main__":

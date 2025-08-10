@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
 from pathlib import Path
 import json
+import yaml
 
 
 @dataclass
@@ -135,7 +136,8 @@ class ApplicationConfig:
             elif isinstance(obj, list):
                 return [_convert_dataclass(item) for item in obj]
             elif isinstance(obj, tuple):
-                return tuple(_convert_dataclass(item) for item in obj)
+                # Convert tuples to lists for better YAML/JSON compatibility
+                return [_convert_dataclass(item) for item in obj]
             else:
                 return obj
         
@@ -157,6 +159,9 @@ class ApplicationConfig:
                     # Handle nested dataclasses
                     if hasattr(field_type, '__dataclass_fields__'):
                         kwargs[field_name] = _create_dataclass(field_type, field_value)
+                    # Convert lists back to tuples for supported_pairs field
+                    elif field_name == 'supported_pairs' and isinstance(field_value, list):
+                        kwargs[field_name] = [tuple(item) if isinstance(item, list) else item for item in field_value]
                     else:
                         kwargs[field_name] = field_value
             
@@ -165,19 +170,30 @@ class ApplicationConfig:
         return _create_dataclass(cls, data)
     
     def save_to_file(self, file_path: Path) -> None:
-        """Save configuration to JSON file."""
+        """Save configuration to JSON or YAML file based on extension."""
         file_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(file_path, 'w', encoding='utf-8') as f:
-            json.dump(self.to_dict(), f, indent=2, ensure_ascii=False)
+        
+        if file_path.suffix.lower() in ['.yaml', '.yml']:
+            with open(file_path, 'w', encoding='utf-8') as f:
+                yaml.dump(self.to_dict(), f, default_flow_style=False, 
+                         allow_unicode=True, indent=2)
+        else:
+            # Default to JSON
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(self.to_dict(), f, indent=2, ensure_ascii=False)
     
     @classmethod
     def load_from_file(cls, file_path: Path) -> 'ApplicationConfig':
-        """Load configuration from JSON file."""
+        """Load configuration from JSON or YAML file based on extension."""
         if not file_path.exists():
             return cls()  # Return default configuration
         
         with open(file_path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
+            if file_path.suffix.lower() in ['.yaml', '.yml']:
+                data = yaml.safe_load(f)
+            else:
+                # Default to JSON
+                data = json.load(f)
         
         return cls.from_dict(data)
     

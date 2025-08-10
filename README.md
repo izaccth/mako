@@ -26,29 +26,38 @@ A modular, pipeline-based system for real-time speech-to-text translation betwee
 
 ### Software Requirements
 - Ubuntu 24.04 LTS (primary target)
-- Python 3.9+
+- Python 3.11+ (managed via uv)
+- uv package manager (recommended)
 - CUDA 11.8+ (for GPU acceleration)
 
 ## Installation
 
 ### Prerequisites
-- Python 3.9+ with pip
 - Git
 - Ubuntu 24.04 LTS (recommended) or compatible Linux distribution
+- uv package manager (will be installed automatically)
 
-### Quick Setup (Recommended)
+### Quick Setup with uv (Recommended)
 
-For automated setup, use the provided setup script:
+For automated setup using modern Python tooling, use the provided setup script:
 ```bash
 # Clone the repository
 git clone https://github.com/interpretation-team/realtime-offline-interpretation.git
 cd realtime-offline-interpretation
 
-# Run automated setup script
+# Run automated setup script with uv
 ./setup_dev_env.sh
 ```
 
-### Manual Step-by-Step Installation
+This script will:
+- Install uv package manager
+- Install Python 3.11
+- Create virtual environment
+- Install all dependencies
+- Set up system dependencies
+- Run tests to verify installation
+
+### Manual Setup with uv
 
 1. **Clone the repository:**
 ```bash
@@ -56,25 +65,31 @@ git clone https://github.com/interpretation-team/realtime-offline-interpretation
 cd realtime-offline-interpretation
 ```
 
-2. **Create and activate virtual environment:**
+2. **Install uv package manager:**
 ```bash
-# Create virtual environment
-python3 -m venv int_env
-
-# Activate virtual environment (Linux/macOS)
-source int_env/bin/activate
-
-# On Windows (if applicable)
-# int_env\Scripts\activate
+curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.cargo/bin:$PATH"
 ```
 
-3. **Upgrade pip and install Python dependencies:**
+3. **Install Python 3.11 and create virtual environment:**
 ```bash
-# Ensure latest pip
-pip install --upgrade pip
+# Install Python 3.11
+uv python install 3.11
 
-# Install all Python dependencies
-pip install -r requirements.txt
+# Create virtual environment
+uv venv
+```
+
+4. **Install dependencies:**
+```bash
+# For CUDA-enabled systems
+uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+
+# For CPU-only systems
+uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+
+# Sync all dependencies
+uv sync
 ```
 
 4. **Install system dependencies (Ubuntu/Debian):**
@@ -97,42 +112,58 @@ sudo apt install python3-pyqt6 python3-pyqt6.qtmultimedia
 
 5. **Verify installation:**
 ```bash
-# Test configuration system
-python -m src.main --config-check
-
 # Run test suite
-python -m pytest tests/ -v
+uv run pytest tests/ -v
+
+# Test application startup
+uv run python -m src.main --help
 ```
 
-### Virtual Environment Management
+### uv Environment Management
 
-**Activating the environment:**
+**Running the application:**
 ```bash
-source int_env/bin/activate
+uv run python -m src.main
 ```
 
-**Deactivating the environment:**
+**Running tests:**
 ```bash
-deactivate
+uv run pytest
 ```
 
-**Updating dependencies:**
+**Adding new dependencies:**
 ```bash
-# With virtual environment activated
-pip install --upgrade -r requirements.txt
+# Runtime dependency
+uv add <package-name>
+
+# Development dependency
+uv add --dev <package-name>
 ```
 
-### Development Setup
-
-For development work, install additional development dependencies:
+**Syncing dependencies:**
 ```bash
-# Install development tools
-pip install pytest pytest-cov black flake8 mypy
+# Install/update all dependencies
+uv sync
 
-# Install pre-commit hooks (optional)
-pip install pre-commit
-pre-commit install
+# Sync without dev dependencies (production)
+uv sync --no-dev
 ```
+
+### Development Setup with uv
+
+Development dependencies are automatically managed through `pyproject.toml`:
+```bash
+# Sync all dependencies including dev tools
+uv sync
+
+# Run development tools
+uv run black src/ tests/        # Code formatting
+uv run flake8 src/ tests/       # Linting
+uv run mypy src/                # Type checking
+uv run pytest                   # Testing
+```
+
+For a complete development setup, see `QUICKSTART.md`.
 
 ## Architecture
 
@@ -170,13 +201,14 @@ src/
 
 ### Running Tests
 ```bash
-pytest tests/ -v --cov=src
+uv run pytest tests/ -v --cov=src
 ```
 
 ### Code Formatting
 ```bash
-black src/ tests/
-flake8 src/ tests/
+uv run black src/ tests/
+uv run flake8 src/ tests/
+uv run mypy src/
 ```
 
 ## License

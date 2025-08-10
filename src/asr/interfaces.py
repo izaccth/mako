@@ -1,42 +1,22 @@
 """Base interfaces for ASR backend implementations."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
 from typing import List, Optional
 import numpy as np
-
-
-@dataclass
-class ASRResult:
-    """Standardized result container for ASR processing."""
-    text: str
-    confidence: float
-    language: str
-    processing_time_ms: int
-    model_used: str
-    alternatives: List[str] = field(default_factory=list)
-
-
-@dataclass
-class ModelInfo:
-    """Information about a loaded model."""
-    name: str
-    version: str
-    size_mb: float
-    supported_languages: List[str]
-    device: str
+from src.audio.data_models import AudioChunk, ASRResult
+from src.models.data_models import ModelMetadata
 
 
 class IASRBackend(ABC):
     """Interface for ASR backend implementations."""
     
     @abstractmethod
-    def load_model(self, model_path: str, device: str) -> bool:
+    def load_model(self, model_name: str, device: str = "auto") -> bool:
         """
-        Load ASR model from specified path.
+        Load ASR model by name.
         
         Args:
-            model_path: Path to model files
+            model_name: Name of the model to load
             device: Target device ('cuda', 'cpu', 'auto')
             
         Returns:
@@ -45,15 +25,28 @@ class IASRBackend(ABC):
         pass
     
     @abstractmethod
-    def transcribe(self, audio: np.ndarray) -> ASRResult:
+    def transcribe(self, audio_chunk: AudioChunk) -> ASRResult:
         """
-        Transcribe audio to text.
+        Transcribe audio chunk to text.
         
         Args:
-            audio: Audio data as numpy array
+            audio_chunk: AudioChunk containing audio data and metadata
             
         Returns:
             ASRResult with transcription and metadata
+        """
+        pass
+    
+    @abstractmethod
+    def transcribe_batch(self, audio_chunks: List[AudioChunk]) -> List[ASRResult]:
+        """
+        Transcribe multiple audio chunks in batch.
+        
+        Args:
+            audio_chunks: List of AudioChunk objects
+            
+        Returns:
+            List of ASRResult objects
         """
         pass
     
@@ -68,12 +61,12 @@ class IASRBackend(ABC):
         pass
     
     @abstractmethod
-    def get_model_info(self) -> ModelInfo:
+    def get_model_metadata(self) -> Optional[ModelMetadata]:
         """
-        Get information about the loaded model.
+        Get metadata about the loaded model.
         
         Returns:
-            ModelInfo with model details
+            ModelMetadata with model details, None if no model loaded
         """
         pass
     
@@ -90,4 +83,14 @@ class IASRBackend(ABC):
     @abstractmethod
     def unload_model(self) -> None:
         """Unload the current model to free resources."""
+        pass
+    
+    @abstractmethod
+    def get_health_status(self) -> dict:
+        """
+        Get health status of the ASR backend.
+        
+        Returns:
+            Dictionary with health information
+        """
         pass

@@ -3,6 +3,8 @@
 import pytest
 import tempfile
 import json
+import yaml
+import os
 from pathlib import Path
 
 from src.config import (
@@ -71,6 +73,29 @@ class TestApplicationConfig:
             # Load configuration
             loaded_config = ApplicationConfig.load_from_file(config_file)
             assert loaded_config.asr.primary_model == "test_model"
+    
+    def test_yaml_config_operations(self):
+        """Test saving and loading YAML configuration files."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "test_config.yaml"
+            
+            # Create and save configuration
+            config = ApplicationConfig()
+            config.asr.primary_model = "yaml_test_model"
+            config.mt.confidence_threshold = 0.9
+            config.save_to_file(config_file)
+            
+            assert config_file.exists()
+            
+            # Verify YAML format
+            with open(config_file, 'r') as f:
+                yaml_data = yaml.safe_load(f)
+            assert yaml_data['asr']['primary_model'] == "yaml_test_model"
+            
+            # Load configuration
+            loaded_config = ApplicationConfig.load_from_file(config_file)
+            assert loaded_config.asr.primary_model == "yaml_test_model"
+            assert loaded_config.mt.confidence_threshold == 0.9
     
     def test_model_paths(self):
         """Test model path generation."""
@@ -191,6 +216,188 @@ class TestConfigurationManager:
             new_manager = ConfigurationManager(Path(temp_dir) / "new_config.json")
             assert new_manager.import_config(export_file)
             assert new_manager.config.asr.primary_model == "exported_model"
+    
+    def test_environment_specific_config(self):
+        """Test environment-specific configuration overrides."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            env_config_file = Path(temp_dir) / "config.production.json"
+            
+            # Create base configuration
+            manager = ConfigurationManager(config_file, environment="development")
+            manager.load_config()
+            assert manager.config.asr.primary_model == "pythaiASR"
+            
+            # Create environment-specific overrides
+            env_overrides = {
+                "asr": {
+                    "primary_model": "production_model",
+                    "confidence_threshold": 0.9
+                },
+                "system": {
+                    "max_memory_usage_gb": 24
+                }
+            }
+            
+            with open(env_config_file, 'w') as f:
+                json.dump(env_overrides, f)
+            
+            # Create production manager
+            prod_manager = ConfigurationManager(config_file, environment="production")
+            prod_config = prod_manager.load_config()
+            
+            # Verify overrides are applied
+            assert prod_config.asr.primary_model == "production_model"
+            assert prod_config.asr.confidence_threshold == 0.9
+            assert prod_config.system.max_memory_usage_gb == 24
+    
+    def test_environment_variable_overrides(self):
+        """Test configuration overrides from environment variables."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            
+            # Set environment variables
+            original_env = {}
+            test_env_vars = {
+                'INTERPRETATION_ASR_MODEL': 'env_asr_model',
+                'INTERPRETATION_MAX_MEMORY': '20',
+                'INTERPRETATION_ENABLE_GPU': 'false',
+                'INTERPRETATION_CONFIDENCE_THRESHOLD': '0.85'
+            }
+            
+            for key, value in test_env_vars.items():
+                original_env[key] = os.getenv(key)
+                os.environ[key] = value
+            
+            try:
+                manager = ConfigurationManager(config_file)
+                config = manager.load_config()
+                
+                # Verify environment variable overrides
+                assert config.asr.primary_model == "env_asr_model"
+                assert config.system.max_memory_usage_gb == 20
+                assert config.system.enable_gpu_acceleration == False
+                assert config.asr.confidence_threshold == 0.85
+                
+            finally:
+                # Restore original environment
+                for key, original_value in original_env.items():
+                    if original_value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = original_value
+    
+    def test_create_environment_config(self):
+        """Test creating environment-specific configuration files."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            manager = ConfigurationManager(config_file)
+            
+            # Create environment configuration
+            overrides = {
+                "asr": {"primary_model": "staging_model"},
+                "system": {"max_memory_usage_gb": 16}
+            }
+            
+            assert manager.create_environment_config("staging", overrides)
+            
+            # Verify file was created
+            env_file = Path(temp_dir) / "config.staging.json"
+            assert env_file.exists()
+            
+            # Verify content
+            with open(env_file, 'r') as f:
+                saved_overrides = json.load(f)
+            assert saved_overrides == overrides
+    
+    def test_configuration_backup_and_restore(self):
+        """Test configuration backup and restore functionality."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            manager = ConfigurationManager(config_file)
+            
+            # Create initial configuration
+            manager.load_config()
+            original_model = manager.config.asr.primary_model
+            
+            # Modify configuration
+            manager.update_config({"asr": {"primary_model": "modified_model"}})
+            assert manager.config.asr.primary_model == "modified_model"
+            
+            # List backups
+            backups = manager.list_backups()
+            assert len(backups) >= 1
+            
+            # Restore from backup
+            assert manager.restore_from_backup()
+            assert manager.config.asr.primary_model == original_model
+    
+    def test_runtime_configuration_updates(self):
+        """Test runtime configuration updates without persistence."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            manager = ConfigurationManager(config_file)
+            
+            # Load initial configuration
+            manager.load_config()
+            original_model = manager.config.asr.primary_model
+            
+            # Update configuration at runtime only
+            assert manager.update_config_runtime({"asr": {"primary_model": "runtime_model"}})
+            assert manager.config.asr.primary_model == "runtime_model"
+            
+            # Reload configuration from file
+            assert manager.reload_config()
+            assert manager.config.asr.primary_model == original_model
+    
+    def test_configuration_watchers(self):
+        """Test configuration change watchers."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            manager = ConfigurationManager(config_file)
+            
+            # Track watcher calls
+            watcher_calls = []
+            
+            def config_watcher(config):
+                watcher_calls.append(config.asr.primary_model)
+            
+            # Add watcher
+            watcher_id = manager.add_config_watcher(config_watcher, ['asr.primary_model'])
+            
+            # Update configuration
+            manager.update_config({"asr": {"primary_model": "watched_model"}})
+            
+            # Verify watcher was called
+            assert len(watcher_calls) > 0
+            assert "watched_model" in watcher_calls
+            
+            # Remove watcher
+            assert manager.remove_config_watcher(watcher_id)
+            
+            # Update again - watcher should not be called
+            initial_calls = len(watcher_calls)
+            manager.update_config({"asr": {"primary_model": "unwatched_model"}})
+            assert len(watcher_calls) == initial_calls
+    
+    def test_configuration_migration(self):
+        """Test configuration version migration."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_file = Path(temp_dir) / "config.json"
+            manager = ConfigurationManager(config_file)
+            
+            # Create configuration with old version
+            config = manager.load_config()
+            config.config_version = "0.1"
+            manager.save_config()
+            
+            # Migrate to new version
+            assert manager.migrate_config("1.0")
+            assert manager.config.config_version == "1.0"
+            
+            # Verify backup was created
+            backups = manager.list_backups()
+            assert len(backups) >= 1
 
 
 def test_global_config_manager():

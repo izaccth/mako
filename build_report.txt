@@ -1,0 +1,189 @@
+Real-time Offline Interpretation System - Build Report
+=====================================================
+
+Build Date: Sat Aug  9 02:05:31 PM +07 2025
+Build Type: all
+Clean Build: false
+Tests Skipped: true
+
+Package Information:
+Name: realtime-offline-interpretation
+Version: 0.1.0
+Description: Real-time offline Thai-English interpretation system
+
+Built Packages:
+total 344
+drwxrwxr-x  2 pk pk   4096 Aug  9 14:05 .
+drwxrwxr-x 14 pk pk   4096 Aug  9 14:01 ..
+-rw-rw-r--  1 pk pk      1 Aug  9 14:01 .gitignore
+-rw-r--r--  1 pk pk 111442 Aug  9 14:05 realtime_offline_interpretation-0.1.0-py3-none-any.whl
+-rw-r--r--  1 pk pk 222369 Aug  9 14:05 realtime_offline_interpretation-0.1.0.tar.gz
+
+Dependencies:
+realtime-offline-interpretation v0.1.0
+├── accelerate v1.9.0
+│   ├── huggingface-hub v0.34.3
+│   │   ├── filelock v3.18.0
+│   │   ├── fsspec v2025.7.0
+│   │   ├── hf-xet v1.1.7
+│   │   ├── packaging v25.0
+│   │   ├── pyyaml v6.0.2
+│   │   ├── requests v2.32.4
+│   │   │   ├── certifi v2025.8.3
+│   │   │   ├── charset-normalizer v3.4.2
+│   │   │   ├── idna v3.10
+│   │   │   └── urllib3 v2.5.0
+│   │   ├── tqdm v4.67.1
+│   │   └── typing-extensions v4.14.1
+│   ├── numpy v1.26.4
+│   ├── packaging v25.0
+│   ├── psutil v7.0.0
+│   ├── pyyaml v6.0.2
+│   ├── safetensors v0.6.1
+│   └── torch v2.8.0
+│       ├── filelock v3.18.0
+│       ├── fsspec v2025.7.0
+│       ├── jinja2 v3.1.6
+│       │   └── markupsafe v3.0.2
+│       ├── networkx v3.5
+│       ├── nvidia-cublas-cu12 v12.8.4.1
+│       ├── nvidia-cuda-cupti-cu12 v12.8.90
+│       ├── nvidia-cuda-nvrtc-cu12 v12.8.93
+│       ├── nvidia-cuda-runtime-cu12 v12.8.90
+│       ├── nvidia-cudnn-cu12 v9.10.2.21
+│       │   └── nvidia-cublas-cu12 v12.8.4.1
+│       ├── nvidia-cufft-cu12 v11.3.3.83
+│       │   └── nvidia-nvjitlink-cu12 v12.8.93
+│       ├── nvidia-cufile-cu12 v1.13.1.3
+│       ├── nvidia-curand-cu12 v10.3.9.90
+│       ├── nvidia-cusolver-cu12 v11.7.3.90
+│       │   ├── nvidia-cublas-cu12 v12.8.4.1
+│       │   ├── nvidia-cusparse-cu12 v12.5.8.93
+│       │   │   └── nvidia-nvjitlink-cu12 v12.8.93
+│       │   └── nvidia-nvjitlink-cu12 v12.8.93
+│       ├── nvidia-cusparse-cu12 v12.5.8.93 (*)
+│       ├── nvidia-cusparselt-cu12 v0.7.1
+│       ├── nvidia-nccl-cu12 v2.27.3
+│       ├── nvidia-nvjitlink-cu12 v12.8.93
+│       ├── nvidia-nvtx-cu12 v12.8.90
+│       ├── sympy v1.14.0
+│       │   └── mpmath v1.3.0
+│       ├── triton v3.4.0
+│       │   └── setuptools v80.9.0
+│       └── typing-extensions v4.14.1
+├── colorlog v6.9.0
+├── faster-whisper v1.2.0
+│   ├── av v15.0.0
+│   ├── ctranslate2 v4.6.0
+│   │   ├── numpy v1.26.4
+│   │   ├── pyyaml v6.0.2
+│   │   └── setuptools v80.9.0
+│   ├── huggingface-hub v0.34.3 (*)
+│   ├── onnxruntime v1.22.1
+│   │   ├── coloredlogs v15.0.1
+│   │   │   └── humanfriendly v10.0
+│   │   ├── flatbuffers v25.2.10
+│   │   ├── numpy v1.26.4
+│   │   ├── packaging v25.0
+│   │   ├── protobuf v6.31.1
+│   │   └── sympy v1.14.0 (*)
+│   ├── tokenizers v0.21.4
+│   │   └── huggingface-hub v0.34.3 (*)
+│   └── tqdm v4.67.1
+├── gputil v1.4.0
+├── huggingface-hub v0.34.3 (*)
+├── librosa v0.11.0
+│   ├── audioread v3.0.1
+│   ├── decorator v5.2.1
+│   ├── joblib v1.5.1
+│   ├── lazy-loader v0.4
+│   │   └── packaging v25.0
+│   ├── msgpack v1.1.1
+│   ├── numba v0.61.2
+│   │   ├── llvmlite v0.44.0
+│   │   └── numpy v1.26.4
+│   ├── numpy v1.26.4
+│   ├── pooch v1.8.2
+│   │   ├── packaging v25.0
+│   │   ├── platformdirs v4.3.8
+│   │   └── requests v2.32.4 (*)
+│   ├── scikit-learn v1.7.1
+│   │   ├── joblib v1.5.1
+│   │   ├── numpy v1.26.4
+│   │   ├── scipy v1.16.1
+│   │   │   └── numpy v1.26.4
+│   │   └── threadpoolctl v3.6.0
+│   ├── scipy v1.16.1 (*)
+│   ├── soundfile v0.13.1
+│   │   ├── cffi v1.17.1
+│   │   │   └── pycparser v2.22
+│   │   └── numpy v1.26.4
+│   ├── soxr v0.5.0.post1
+│   │   └── numpy v1.26.4
+│   └── typing-extensions v4.14.1
+├── numpy v1.26.4
+├── psutil v7.0.0
+├── pydantic v2.11.7
+│   ├── annotated-types v0.7.0
+│   ├── pydantic-core v2.33.2
+│   │   └── typing-extensions v4.14.1
+│   ├── typing-extensions v4.14.1
+│   └── typing-inspection v0.4.1
+│       └── typing-extensions v4.14.1
+├── pyqt6 v6.9.1
+│   ├── pyqt6-qt6 v6.9.1
+│   └── pyqt6-sip v13.10.2
+├── pyyaml v6.0.2
+├── scipy v1.16.1 (*)
+├── sentencepiece v0.2.0
+├── sounddevice v0.5.2
+│   └── cffi v1.17.1 (*)
+├── torch v2.8.0 (*)
+├── tqdm v4.67.1
+├── transformers v4.55.0
+│   ├── filelock v3.18.0
+│   ├── huggingface-hub v0.34.3 (*)
+│   ├── numpy v1.26.4
+│   ├── packaging v25.0
+│   ├── pyyaml v6.0.2
+│   ├── regex v2025.7.34
+│   ├── requests v2.32.4 (*)
+│   ├── safetensors v0.6.1
+│   ├── tokenizers v0.21.4 (*)
+│   └── tqdm v4.67.1
+├── webrtcvad v2.0.10
+├── black v25.1.0 (extra: dev)
+│   ├── click v8.2.1
+│   ├── mypy-extensions v1.1.0
+│   ├── packaging v25.0
+│   ├── pathspec v0.12.1
+│   └── platformdirs v4.3.8
+├── flake8 v7.3.0 (extra: dev)
+│   ├── mccabe v0.7.0
+│   ├── pycodestyle v2.14.0
+│   └── pyflakes v3.4.0
+├── mypy v1.17.1 (extra: dev)
+│   ├── mypy-extensions v1.1.0
+│   ├── pathspec v0.12.1
+│   └── typing-extensions v4.14.1
+├── pytest v8.4.1 (extra: dev)
+│   ├── iniconfig v2.1.0
+│   ├── packaging v25.0
+│   ├── pluggy v1.6.0
+│   └── pygments v2.19.2
+├── pytest-cov v6.2.1 (extra: dev)
+│   ├── coverage[toml] v7.10.2
+│   ├── pluggy v1.6.0
+│   └── pytest v8.4.1 (*)
+├── black v25.1.0 (group: dev) (*)
+├── flake8 v7.3.0 (group: dev) (*)
+├── mypy v1.17.1 (group: dev) (*)
+├── pytest v8.4.1 (group: dev) (*)
+└── pytest-cov v6.2.1 (group: dev) (*)
+(*) Package tree already displayed
+
+Build Environment:
+- Python Version: Python 3.11.13
+- uv Version: uv 0.8.5
+- Platform: Linux WS2U24 6.14.0-27-generic #27~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue Jul 22 17:38:49 UTC 2 x86_64 x86_64 x86_64 GNU/Linux
+

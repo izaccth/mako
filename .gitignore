@@ -24,8 +24,10 @@ MANIFEST
 # Virtual environments
 int_env/
 venv/
+.venv/
 env/
 ENV/
+.env
 
 # IDE
 .vscode/
@@ -52,6 +54,15 @@ models/
 *.model
 *.bin
 *.safetensors
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.h5
+*.pkl
+*.pickle
+checkpoints/
+cache/
 
 # Audio files
 *.wav
