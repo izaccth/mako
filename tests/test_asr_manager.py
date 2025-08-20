@@ -170,6 +170,12 @@ class TestASRManager:
         )
         mock_backend.transcribe.return_value = mock_result
         mock_backend.is_model_loaded.return_value = True
+        # Mock get_health_status to return a proper dictionary
+        mock_backend.get_health_status.return_value = {
+            "is_healthy": True,
+            "model_loaded": True,
+            "device": "cpu"
+        }
         
         # Set up manager
         manager.current_backend = mock_backend
@@ -199,6 +205,12 @@ class TestASRManager:
         )
         mock_backend.transcribe.return_value = low_confidence_result
         mock_backend.is_model_loaded.return_value = True
+        # Mock get_health_status to return a proper dictionary
+        mock_backend.get_health_status.return_value = {
+            "is_healthy": True,
+            "model_loaded": True,
+            "device": "cpu"
+        }
         
         # Mock fallback with better result
         better_result = ASRResult(
@@ -237,11 +249,16 @@ class TestASRManager:
             alternatives=[]
         )
         
-        # Mock transcribe method to return different results
-        def mock_transcribe(chunk):
-            return mock_result
+        # Mock backend methods properly
+        mock_backend.transcribe_batch.return_value = [mock_result, mock_result]
+        mock_backend.is_model_loaded.return_value = True
+        # Mock get_health_status to return a proper dictionary
+        mock_backend.get_health_status.return_value = {
+            "is_healthy": True,
+            "model_loaded": True,
+            "device": "cpu"
+        }
         
-        manager.transcribe = Mock(side_effect=mock_transcribe)
         manager.current_backend = mock_backend
         manager.current_model_type = ASRModelType.PYTHAISR
         
@@ -254,7 +271,7 @@ class TestASRManager:
         # Verify
         assert len(results) == 2
         assert all(r.text == "สวัสดี" for r in results)
-        assert manager.transcribe.call_count == 2
+        mock_backend.transcribe_batch.assert_called_once_with(chunks)
     
     def test_get_model_health(self, manager):
         """Test getting model health status."""
@@ -312,6 +329,12 @@ class TestASRManager:
             alternatives=[]
         )
         fallback_backend.transcribe = Mock(return_value=fallback_result)
+        # Mock get_health_status to return a proper dictionary
+        fallback_backend.get_health_status.return_value = {
+            "is_healthy": True,
+            "model_loaded": True,
+            "device": "cpu"
+        }
         manager.backends[ASRModelType.THONBURIAN_WHISPER] = fallback_backend
         
         # Mock other backends as not loaded - replace None with Mock objects

@@ -159,17 +159,23 @@ class ASRManager:
             health_status["last_response_time"] = processing_time * 1000  # Convert to ms
             self._record_model_health(self.current_model_type, health_status)
             
-            # Check if result quality is acceptable
-            if result.confidence >= self.confidence_threshold:
-                return result
-            
-            # If confidence is low, try fallback
-            logger.info(f"Low confidence ({result.confidence:.2f}) from {self.current_model_type.value}, trying fallback")
-            fallback_result = self._try_fallback(audio_chunk)
-            
-            # Return better result
-            if fallback_result and fallback_result.confidence > result.confidence:
-                return fallback_result
+            # Use intelligent fallback decision
+            if self._should_use_fallback(result, audio_chunk):
+                logger.info(f"Triggering fallback for result: confidence={result.confidence:.2f}, text='{result.text[:50]}...'")
+                fallback_result = self._try_fallback(audio_chunk)
+                
+                # Return better result based on multiple criteria
+                if fallback_result:
+                    # Compare results intelligently
+                    if self._is_better_result(fallback_result, result, audio_chunk):
+                        logger.info(f"Using fallback result: {fallback_result.model_used} (confidence: {fallback_result.confidence:.2f})")
+                        return fallback_result
+                    else:
+                        logger.info(f"Keeping original result: {result.model_used} (confidence: {result.confidence:.2f})")
+                        return result
+                else:
+                    logger.info("No suitable fallback result, using original")
+                    return result
             else:
                 return result
                 
@@ -184,7 +190,7 @@ class ASRManager:
             # Return empty result if all fail
             processing_time = int((time.time() - start_time) * 1000)
             return ASRResult(
-                text="",
+                text="[transcription failed]",
                 confidence=0.0,
                 language="th",
                 processing_time_ms=processing_time,
@@ -253,7 +259,7 @@ class ASRManager:
             # Return empty results if all fail
             processing_time = int((time.time() - start_time) * 1000)
             return [ASRResult(
-                text="",
+                text="[transcription failed]",
                 confidence=0.0,
                 language="th",
                 processing_time_ms=processing_time // len(audio_chunks) if audio_chunks else processing_time,
@@ -438,6 +444,15 @@ class ASRManager:
         """Check if any model is currently loaded."""
         return self.current_backend is not None and self.current_backend.is_model_loaded()
     
+    async def initialize(self) -> bool:
+        """Initialize the ASR manager and load default model."""
+        try:
+            # Load the first available model from fallback order
+            return self.load_model()
+        except Exception as e:
+            logger.error(f"Failed to initialize ASR manager: {e}")
+            return False
+    
     def unload_all_models(self) -> None:
         """Unload all models to free resources."""
         for model_type in list(self.backends.keys()):
@@ -483,32 +498,73 @@ class ASRManager:
         return stats
     
     def _try_fallback(self, audio_chunk: AudioChunk) -> Optional[ASRResult]:
-        """Try fallback models for transcription."""
-        for model_type in self.fallback_order:
+        """Try fallback models for transcription with intelligent selection."""
+        # Get performance-based fallback order
+        optimized_fallback_order = self._get_optimized_fallback_order()
+        
+        for model_type in optimized_fallback_order:
             if model_type == self.current_model_type:
                 continue  # Skip current model
             
             try:
                 # Only try backends that have been created and loaded
                 if self.backends[model_type] is None:
-                    continue  # Skip backends that haven't been created
+                    # Try to lazy-load the backend if it's in our preferred list
+                    if model_type in self.fallback_order[:2]:  # Only top 2 fallback models
+                        try:
+                            backend = self._get_backend(model_type)
+                            model_name = self.default_model_names[model_type]
+                            if backend.load_model(model_name=model_name, device="auto"):
+                                logger.info(f"Lazy-loaded fallback model: {model_type.value}")
+                            else:
+                                continue
+                        except Exception as e:
+                            logger.warning(f"Failed to lazy-load {model_type.value}: {e}")
+                            continue
+                    else:
+                        continue  # Skip backends that haven't been created
                     
                 backend = self.backends[model_type]
                 if not backend.is_model_loaded():
                     continue  # Skip unloaded models
+                    
+                # Check backend health before using
+                health = backend.get_health_status()
+                if not health.get("is_healthy", False):
+                    logger.warning(f"Skipping unhealthy fallback model: {model_type.value}")
+                    continue
+                    
             except RuntimeError:
                 continue  # Skip unavailable backends
             
             try:
                 logger.info(f"Trying fallback model: {model_type.value}")
+                start_time = time.time()
                 result = backend.transcribe(audio_chunk)
+                fallback_time = time.time() - start_time
+                
+                # Record fallback performance
+                self._record_performance(model_type, fallback_time)
+                
+                # Update health with fallback usage
+                health_status = backend.get_health_status().copy()
+                health_status["last_fallback_time"] = fallback_time * 1000
+                self._record_model_health(model_type, health_status)
                 
                 if result.confidence >= self.confidence_threshold:
-                    logger.info(f"Fallback model {model_type.value} succeeded with confidence {result.confidence:.2f}")
+                    logger.info(f"Fallback model {model_type.value} succeeded with confidence {result.confidence:.2f} in {fallback_time:.2f}s")
                     return result
+                else:
+                    logger.info(f"Fallback model {model_type.value} returned low confidence {result.confidence:.2f}")
                     
             except Exception as e:
                 logger.warning(f"Fallback model {model_type.value} failed: {str(e)}")
+                # Record the failure
+                self._record_model_health(model_type, {
+                    "is_healthy": False,
+                    "last_error": str(e),
+                    "error_count": self.model_health_history[model_type][-1].get("error_count", 0) + 1 if self.model_health_history[model_type] else 1
+                })
                 continue
         
         return None
@@ -613,9 +669,135 @@ class ASRManager:
         
         return recommendations
     
+    def _get_optimized_fallback_order(self) -> List[ASRModelType]:
+        """Get optimized fallback order based on performance history."""
+        # Start with default fallback order
+        optimized_order = self.fallback_order.copy()
+        
+        # If we have performance data, optimize the order
+        if any(times for times in self.performance_history.values()):
+            # Calculate performance scores for available models
+            model_scores = {}
+            
+            for model_type in self.fallback_order:
+                if model_type == self.current_model_type:
+                    continue
+                    
+                times = self.performance_history.get(model_type, [])
+                health_history = self.model_health_history.get(model_type, [])
+                
+                if times and health_history:
+                    # Calculate performance score
+                    avg_time = sum(times) / len(times)
+                    recent_health = health_history[-5:]  # Last 5 health checks
+                    health_score = sum(1 for h in recent_health if h.get("is_healthy", False)) / len(recent_health)
+                    
+                    # Lower time and higher health = better score
+                    performance_score = health_score / max(avg_time, 0.1)  # Avoid division by zero
+                    model_scores[model_type] = performance_score
+            
+            # Sort by performance score (higher is better)
+            if model_scores:
+                optimized_order = sorted(model_scores.keys(), key=lambda k: model_scores[k], reverse=True)
+                # Add any models not in performance history at the end
+                for model_type in self.fallback_order:
+                    if model_type not in optimized_order and model_type != self.current_model_type:
+                        optimized_order.append(model_type)
+        
+        return optimized_order
+    
+    def _adaptive_confidence_threshold(self, audio_chunk: AudioChunk) -> float:
+        """Calculate adaptive confidence threshold based on audio characteristics."""
+        base_threshold = self.confidence_threshold
+        
+        # Adjust threshold based on audio characteristics
+        if hasattr(audio_chunk, 'audio_level'):
+            # Lower threshold for quiet audio (harder to transcribe accurately)
+            if audio_chunk.audio_level < 0.3:
+                return max(0.5, base_threshold - 0.1)
+            # Higher threshold for loud, clear audio
+            elif audio_chunk.audio_level > 0.7:
+                return min(0.9, base_threshold + 0.1)
+        
+        # Adjust based on duration
+        if hasattr(audio_chunk, 'duration_ms'):
+            # Lower threshold for very short audio
+            if audio_chunk.duration_ms < 500:
+                return max(0.5, base_threshold - 0.15)
+            # Higher threshold for longer audio (more context)
+            elif audio_chunk.duration_ms > 3000:
+                return min(0.9, base_threshold + 0.05)
+        
+        return base_threshold
+    
+    def _should_use_fallback(self, result: ASRResult, audio_chunk: AudioChunk) -> bool:
+        """Intelligent decision on whether to use fallback based on multiple factors."""
+        # Use adaptive confidence threshold
+        adaptive_threshold = self._adaptive_confidence_threshold(audio_chunk)
+        
+        # Basic confidence check
+        if result.confidence < adaptive_threshold:
+            return True
+        
+        # Check for suspicious patterns that might indicate poor transcription
+        if result.text:
+            # Very short results might be incomplete
+            if len(result.text.strip()) < 3 and audio_chunk.duration_ms > 1000:
+                return True
+            
+            # Highly repetitive text might indicate model confusion
+            words = result.text.split()
+            if len(words) > 2:
+                unique_words = len(set(words))
+                if unique_words / len(words) < 0.5:  # More than 50% repetition
+                    return True
+        
+        # Check processing time - very fast might indicate early termination
+        if result.processing_time_ms < 100 and audio_chunk.duration_ms > 1000:
+            return True
+        
+        return False
+    
+    def _is_better_result(self, candidate: ASRResult, current: ASRResult, audio_chunk: AudioChunk) -> bool:
+        """Determine if candidate result is better than current result."""
+        # Higher confidence is generally better
+        confidence_diff = candidate.confidence - current.confidence
+        
+        # But also consider other factors
+        score_candidate = candidate.confidence
+        score_current = current.confidence
+        
+        # Penalize very short results for long audio
+        if audio_chunk.duration_ms > 1000:
+            if len(candidate.text.strip()) < 3:
+                score_candidate -= 0.2
+            if len(current.text.strip()) < 3:
+                score_current -= 0.2
+        
+        # Penalize highly repetitive text
+        for result, score in [(candidate, score_candidate), (current, score_current)]:
+            if result.text:
+                words = result.text.split()
+                if len(words) > 2:
+                    unique_ratio = len(set(words)) / len(words)
+                    if unique_ratio < 0.5:
+                        if result == candidate:
+                            score_candidate -= 0.15
+                        else:
+                            score_current -= 0.15
+        
+        # Consider processing time (faster is slightly better if quality is similar)
+        if abs(confidence_diff) < 0.1:  # Similar confidence
+            if candidate.processing_time_ms < current.processing_time_ms * 0.8:
+                score_candidate += 0.05
+            elif current.processing_time_ms < candidate.processing_time_ms * 0.8:
+                score_current += 0.05
+        
+        return score_candidate > score_current
+    
     async def health_check(self) -> bool:
         """
-        Perform health check on ASR manager and backends.
+        Perform comprehensive health check on ASR manager and backends.
         
         Returns:
             True if healthy, False otherwise
@@ -623,19 +805,33 @@ class ASRManager:
         try:
             # Check if we have a current backend
             if not self.current_backend:
-                self.logger.error("No current ASR backend available")
+                logger.error("No current ASR backend available")
                 return False
             
             # Check if model is loaded
             if not self.current_backend.is_model_loaded():
-                self.logger.error("ASR model not loaded")
+                logger.error("ASR model not loaded")
                 return False
             
             # Check backend health
             health_status = self.current_backend.get_health_status()
             if not health_status.get("is_healthy", False):
-                self.logger.warning("ASR backend reports unhealthy status")
-                return False
+                logger.warning("ASR backend reports unhealthy status")
+                
+                # Try to switch to a healthy fallback model
+                for model_type in self._get_optimized_fallback_order():
+                    if model_type == self.current_model_type:
+                        continue
+                    
+                    try:
+                        if self.switch_model(model_type):
+                            logger.info(f"Switched to healthy fallback model: {model_type.value}")
+                            break
+                    except Exception as e:
+                        logger.warning(f"Failed to switch to {model_type.value}: {e}")
+                        continue
+                else:
+                    return False
             
             # Check performance metrics
             if self.performance_history.get(self.current_model_type):
@@ -643,11 +839,31 @@ class ASRManager:
                 if recent_times:
                     avg_time = sum(recent_times) / len(recent_times)
                     if avg_time > 5.0:  # More than 5 seconds is concerning
-                        self.logger.warning(f"ASR performance degraded: {avg_time:.2f}s average")
+                        logger.warning(f"ASR performance degraded: {avg_time:.2f}s average")
+                        
+                        # Consider switching to a faster model
+                        recommendations = self.get_model_recommendations()
+                        recommended_model = recommendations.get("recommended_model")
+                        if recommended_model and recommended_model != self.current_model_type.value:
+                            try:
+                                recommended_type = ASRModelType(recommended_model)
+                                if self.switch_model(recommended_type):
+                                    logger.info(f"Switched to recommended faster model: {recommended_model}")
+                            except Exception as e:
+                                logger.warning(f"Failed to switch to recommended model: {e}")
             
-            self.logger.info("ASR manager health check passed")
+            # Check memory usage if available
+            if hasattr(self.current_backend, 'get_health_status'):
+                health = self.current_backend.get_health_status()
+                if health.get("gpu_available") and health.get("gpu_memory_allocated", 0) > 0:
+                    # Check if GPU memory usage is too high
+                    gpu_memory_mb = health.get("gpu_memory_allocated", 0) / (1024 * 1024)
+                    if gpu_memory_mb > 6000:  # More than 6GB
+                        logger.warning(f"High GPU memory usage: {gpu_memory_mb:.1f}MB")
+            
+            logger.info("ASR manager health check passed")
             return True
             
         except Exception as e:
-            self.logger.error(f"ASR health check failed: {e}")
+            logger.error(f"ASR health check failed: {e}")
             return False

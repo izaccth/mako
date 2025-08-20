@@ -3,15 +3,15 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "realtime-offline-interpretation"
+name = "mako"
 version = "0.1.0"
-description = "Real-time offline Thai-English interpretation system"
+description = "Mako - Real-time offline interpretation system"
 authors = [
-    {name = "Real-time Interpretation Team", email = "team@interpretation.local"}
+    {name = "izaccth", email = "izaccth@users.noreply.github.com"}
 ]
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.13"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -20,6 +20,7 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Text Processing :: Linguistic",
@@ -27,34 +28,30 @@ classifiers = [
 dependencies = [
     # Machine Learning and AI
     "torch>=2.0.0",
+    "torchvision>=0.15.0",
+    "torchaudio>=2.0.0",
     "transformers>=4.30.0",
     "accelerate>=0.20.0",
     "sentencepiece>=0.1.99",
     "huggingface_hub>=0.20.0",
-    
     # ASR Models
     "faster-whisper>=0.7.0",
-    
     # Audio Processing
     "sounddevice>=0.4.6",
     "librosa>=0.10.0",
     "webrtcvad>=2.0.10",
-    
+    "pyaudio>=0.2.11",
     # GUI Framework
     "PyQt6>=6.5.0",
-    
     # System Monitoring
     "psutil>=5.9.0",
     "GPUtil>=1.4.0",
-    
     # Data Processing
     "numpy>=1.24.0",
     "scipy>=1.10.0",
-    
     # Configuration and Serialization
     "pydantic>=2.0.0",
     "PyYAML>=6.0",
-    
     # Logging and Utilities
     "colorlog>=6.7.0",
     "tqdm>=4.65.0",
@@ -67,40 +64,41 @@ dev = [
     "black>=23.0.0",
     "flake8>=6.0.0",
     "mypy>=1.4.0",
+    "pytest-asyncio>=1.1.0",
+]
+gpu = [
+    "nvidia-ml-py>=11.495.46",
+    "onnxruntime-gpu>=1.15.0",
+    "ctranslate2>=3.17.0",
 ]
 
 [project.scripts]
+mako = "src.main:main"
 interpretation = "src.main:main"
 
 [project.urls]
-Homepage = "https://github.com/interpretation-team/realtime-offline-interpretation"
-Repository = "https://github.com/interpretation-team/realtime-offline-interpretation"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src"]
-
-[tool.hatch.build.targets.wheel.sources]
-"src" = ""
+Homepage = "https://github.com/izaccth/mako"
+Repository = "https://github.com/izaccth/mako"
 
 [tool.black]
 line-length = 88
-target-version = ['py311']
-include = '\.pyi?$'
-extend-exclude = '''
+target-version = ["py311"]
+include = "\\.pyi?$"
+extend-exclude = """
 /(
   # directories
-  \.eggs
-  | \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
+  \\.eggs
+  | \\.git
+  | \\.hg
+  | \\.mypy_cache
+  | \\.tox
+  | \\.venv
   | _build
   | buck-out
   | build
   | dist
 )/
-'''
+"""
 
 [tool.mypy]
 python_version = "3.11"
@@ -148,6 +146,36 @@ exclude = [
     "*.egg",
 ]
 
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/__pycache__/*",
+    "*/venv/*",
+    "*/.venv/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if self.debug:",
+    "if settings.DEBUG",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if 0:",
+    "if __name__ == .__main__.:",
+    "class .*\\bProtocol\\):",
+    "@(abc\\.)?abstractmethod",
+]
+ignore_errors = true
+show_missing = true
+precision = 2
+
+[tool.coverage.html]
+directory = "htmlcov"
+
 [tool.uv]
 dev-dependencies = [
     "pytest>=7.4.0",
@@ -155,10 +183,8 @@ dev-dependencies = [
     "black>=23.0.0",
     "flake8>=6.0.0",
     "mypy>=1.4.0",
+    "pytest-asyncio>=1.1.0",
 ]
-
-[tool.uv.sources]
-# Optional: specify custom package sources if needed
 
 [tool.hatch.metadata]
 allow-direct-references = true
@@ -167,7 +193,13 @@ allow-direct-references = true
 include = [
     "/src",
     "/tests",
+    "/config",
+    "/scripts/install.sh",
+    "/scripts/build.sh",
+    "/scripts/setup_models_automated.py",
     "/README.md",
+    "/QUICKSTART.md",
+    "/DEPLOYMENT.md",
     "/LICENSE",
     "/pyproject.toml",
 ]
@@ -181,4 +213,22 @@ exclude = [
     "*.pyo",
     "*.pyd",
     ".DS_Store",
+    "/.kiro",
+    "/htmlcov",
+    "/.pytest_cache",
+    "/coverage.xml",
+    "/.coverage",
+    "/uv.lock",
 ]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+include = [
+    "/config",
+    "/scripts/setup_models_automated.py",
+]
+
+[tool.hatch.build.targets.wheel.sources]
+"src" = ""
+"config" = "mako/config"
+"scripts/setup_models_automated.py" = "mako/scripts/setup_models.py"

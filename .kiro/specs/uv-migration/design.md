@@ -2,7 +2,7 @@
 
 ## Overview
 
-This design outlines the migration strategy from pip/venv/setuptools to uv for the real-time offline interpretation system. The migration will modernize the Python project structure using pyproject.toml, leverage uv's fast dependency resolution, and maintain backward compatibility during the transition.
+This design outlines the migration strategy from traditional Python dependency management to uv for the real-time offline interpretation system. The migration will modernize the Python project structure using pyproject.toml, leverage uv's fast dependency resolution, and maintain backward compatibility during the transition.
 
 ## Architecture
 
@@ -36,7 +36,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "realtime-offline-interpretation"
+name = "mako"
 version = "0.1.0"
 description = "A real-time offline interpretation system"
 dependencies = [
@@ -69,7 +69,7 @@ dev-dependencies = [
 
 ### 3. Development Script Migration
 
-**Purpose**: Update setup_dev_env.sh to use uv instead of pip/venv.
+**Purpose**: Update setup_dev_env.sh to use uv instead of traditional tools.
 
 **New Workflow**:
 1. Install uv if not present

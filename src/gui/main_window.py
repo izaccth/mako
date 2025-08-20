@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QSize
 from PyQt6.QtGui import QFont, QIcon, QPalette, QColor, QPixmap, QKeySequence, QShortcut, QAction
 
-from ..config.schemas import ApplicationConfig, GUIConfig
+from ..config.schemas import ApplicationConfig, GuiConfig
 from ..audio.data_models import ASRResult, TranslationResult
 from .audio_visualization import AudioVisualizationPanel
 from .status_indicators import ProcessingStatusPanel, PerformanceMetricsWidget, ProcessingState

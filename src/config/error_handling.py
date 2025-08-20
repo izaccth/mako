@@ -59,6 +59,10 @@ class InterpretationError(Exception):
         self.category = category
         self.severity = severity
         self.additional_data = kwargs
+        
+        # Set validation_errors as direct attribute if provided
+        if 'validation_errors' in kwargs:
+            self.validation_errors = kwargs['validation_errors']
 
 
 class ModelLoadingError(InterpretationError):
@@ -91,6 +95,38 @@ class ResourceExhaustionError(InterpretationError):
     def __init__(self, message: str, resource_type: str, **kwargs):
         super().__init__(message, ErrorCategory.RESOURCE_EXHAUSTION, ErrorSeverity.CRITICAL,
                          resource_type=resource_type, **kwargs)
+
+
+class PlatformDetectionError(InterpretationError):
+    """Error during platform detection operations."""
+    
+    def __init__(self, message: str, platform: Optional[str] = None, **kwargs):
+        super().__init__(message, ErrorCategory.CONFIGURATION, ErrorSeverity.HIGH,
+                         platform=platform, **kwargs)
+
+
+class PlatformCompatibilityError(InterpretationError):
+    """Error during platform compatibility operations."""
+    
+    def __init__(self, message: str, platform: Optional[str] = None, **kwargs):
+        super().__init__(message, ErrorCategory.CONFIGURATION, ErrorSeverity.HIGH,
+                         platform=platform, **kwargs)
+
+
+class DependencyValidationError(InterpretationError):
+    """Error during dependency validation operations."""
+    
+    def __init__(self, message: str, dependency: Optional[str] = None, **kwargs):
+        super().__init__(message, ErrorCategory.CONFIGURATION, ErrorSeverity.HIGH,
+                         dependency=dependency, **kwargs)
+
+
+class GuiInitializationError(InterpretationError):
+    """Error during GUI initialization operations."""
+    
+    def __init__(self, message: str, plugin: Optional[str] = None, **kwargs):
+        super().__init__(message, ErrorCategory.CONFIGURATION, ErrorSeverity.CRITICAL,
+                         plugin=plugin, **kwargs)
 
 
 class ErrorRecoveryManager:

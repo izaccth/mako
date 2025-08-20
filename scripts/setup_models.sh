@@ -5,7 +5,7 @@
 
 set -e  # Exit on any error
 
-echo "🤖 Real-time Interpretation System - Model Setup"
+echo "🤖 Mako - Model Setup"
 echo "================================================"
 
 # Colors for output

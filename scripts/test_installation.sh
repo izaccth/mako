@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Test Installation Script for Real-time Offline Interpretation System
+# Test Installation Script for Mako
 # This script tests package installation and execution on clean Ubuntu 24.04 system
 
 set -e  # Exit on any error
 
-echo "🧪 Testing Real-time Offline Interpretation System Installation"
+echo "🧪 Testing Mako Installation"
 echo "============================================================="
 
 # Colors for output
@@ -356,7 +356,7 @@ fi
 # Save detailed report
 REPORT_FILE="installation_test_report.txt"
 cat > "$REPORT_FILE" <<EOF
-Real-time Offline Interpretation System - Installation Test Report
+Mako - Installation Test Report
 ================================================================
 
 Test Date: $(date)

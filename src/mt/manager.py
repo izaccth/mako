@@ -618,6 +618,21 @@ class MTManager:
         recommendations.sort(key=lambda x: x[1], reverse=True)
         return recommendations
     
+    def is_model_loaded(self) -> bool:
+        """Check if any model is currently loaded."""
+        return (self._active_backend is not None and 
+                self._active_backend in self._backends and
+                self._backends[self._active_backend].is_model_loaded())
+    
+    async def initialize(self) -> bool:
+        """Initialize the MT manager and load default models."""
+        try:
+            # Try to load models for default language pair (Thai-English)
+            return self.load_models("th", "en")
+        except Exception as e:
+            logger.error(f"Failed to initialize MT manager: {e}")
+            return False
+    
     async def health_check(self) -> bool:
         """
         Perform health check on MT manager and backends.
@@ -628,25 +643,25 @@ class MTManager:
         try:
             # Check if we have an active backend
             if not self._active_backend:
-                self.logger.error("No active MT backend available")
+                logger.error("No active MT backend available")
                 return False
             
             # Check if backend exists
             if self._active_backend not in self._backends:
-                self.logger.error("Active MT backend not found in backends")
+                logger.error("Active MT backend not found in backends")
                 return False
             
             backend = self._backends[self._active_backend]
             
             # Check if model is loaded
             if not backend.is_model_loaded():
-                self.logger.error("MT model not loaded")
+                logger.error("MT model not loaded")
                 return False
             
             # Check backend health
             health_status = backend.get_health_status()
             if not health_status.get("is_healthy", False):
-                self.logger.warning("MT backend reports unhealthy status")
+                logger.warning("MT backend reports unhealthy status")
                 return False
             
             # Check performance metrics
@@ -654,14 +669,14 @@ class MTManager:
             if backend_stats:
                 error_rate = backend_stats["error_count"] / max(1, backend_stats["success_count"] + backend_stats["error_count"])
                 if error_rate > 0.2:  # More than 20% error rate is concerning
-                    self.logger.warning(f"MT error rate high: {error_rate:.2%}")
+                    logger.warning(f"MT error rate high: {error_rate:.2%}")
                 
                 if backend_stats["avg_confidence"] < 0.5:  # Low confidence
-                    self.logger.warning(f"MT confidence low: {backend_stats['avg_confidence']:.2f}")
+                    logger.warning(f"MT confidence low: {backend_stats['avg_confidence']:.2f}")
             
-            self.logger.info("MT manager health check passed")
+            logger.info("MT manager health check passed")
             return True
             
         except Exception as e:
-            self.logger.error(f"MT health check failed: {e}")
+            logger.error(f"MT health check failed: {e}")
             return False

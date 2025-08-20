@@ -1,0 +1,85 @@
+# CPU-Only Configuration Example
+# Optimized for systems without GPU acceleration
+
+audio:
+  sample_rate: 16000
+  channels: 1                   # Required by validator
+  chunk_size: 1024             # Required by validator - CPU-optimized value
+  buffer_size: 4096
+  device_id: null
+  noise_reduction: true
+  vad_threshold: 0.5
+  silence_timeout_seconds: 2.5  # Slightly longer timeout for CPU processing
+
+asr:
+  backend: "whisper"               # Required by validator - CPU-compatible backend
+  model: "whisper"                 # Required by validator - CPU-compatible model
+  primary_model: "faster_whisper"  # Fastest CPU model
+  fallback_models: ["pythaiASR"]
+  device_preference: "cpu"
+  confidence_threshold: 0.7
+  language: "th"
+  enable_fallback: true
+
+mt:
+  backend: "marianmt"              # Required by validator - CPU-compatible backend
+  model: "marianmt"                # Required by validator - CPU-compatible model
+  primary_model: "marianmt_opus"   # Optimized for CPU
+  fallback_models: ["m2m_100"]
+  device_preference: "cpu"
+  confidence_threshold: 0.8
+  source_language: "th"
+  target_language: "en"
+  enable_fallback: true
+
+gui:
+  theme: "light"
+  font_size: 12
+  show_confidence: true
+  window_width: 1000
+  window_height: 700
+  enable_audio_visualization: false  # Disable to save CPU resources
+
+system:
+  max_memory_usage_gb: 8  # Conservative memory usage for CPU-only
+  max_gpu_temperature: 85  # Set to reasonable value even though not used for CPU-only
+  enable_logging: true
+  log_level: "INFO"
+  thread_pool_size: 4  # Match CPU cores
+  enable_mixed_precision: false  # Not beneficial for CPU
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file_logging: true
+  console_logging: true
+  max_file_size_mb: 10
+  backup_count: 5
+
+model:
+  cache_dir: null
+  max_cache_size_gb: 15  # Moderate cache size
+  auto_download: true
+  verify_checksums: true
+  cleanup_on_exit: false
+
+language:
+  source: "th"
+  target: "en"
+  supported_languages: ["th", "en"]
+  auto_detect: false
+
+# Monitoring optimized for CPU-only systems
+monitoring:
+  enabled: true
+  log_dir: null  # Use default location
+  collection_interval_seconds: 15.0  # Less frequent to reduce CPU overhead
+  max_metrics_in_memory: 5000  # Smaller memory footprint
+  enable_performance_monitoring: true
+  enable_system_monitoring: true
+  enable_health_monitoring: true
+  auto_export_interval_hours: 3  # Less frequent exports
+  max_log_files: 10
+
+version: "0.1.0"
+config_version: "1.0"

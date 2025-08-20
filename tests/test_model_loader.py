@@ -12,6 +12,7 @@ from src.models.loader import ModelLoader
 from src.models.data_models import ModelMetadata, ModelType, DeviceType
 
 
+@pytest.mark.unit
 class TestModelLoader:
     """Test cases for ModelLoader."""
     

@@ -513,7 +513,7 @@ class ConfigurationManager:
                         env_value = int(env_value)
                     elif config_path.endswith('threshold'):
                         env_value = float(env_value)
-                    elif config_path.endswith('enable_gpu'):
+                    elif config_path.endswith('enable_gpu_acceleration'):
                         env_value = env_value.lower() in ('true', '1', 'yes', 'on')
                     
                     # Apply the override
@@ -856,3 +856,13 @@ def get_config() -> ApplicationConfig:
         Application configuration
     """
     return get_config_manager().config
+
+
+def reset_config_manager() -> None:
+    """
+    Reset the global configuration manager instance.
+    
+    This is primarily used for testing to ensure clean state between tests.
+    """
+    global _config_manager
+    _config_manager = None

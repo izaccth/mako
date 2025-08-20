@@ -29,6 +29,8 @@ class TranslationHistoryItem(QFrame):
         self.item_id = item_id
         self._setup_ui()
         self._setup_context_menu()
+        # Ensure widget is visible by default
+        self.setVisible(True)
     
     def _setup_ui(self) -> None:
         """Set up the history item UI."""
@@ -247,6 +249,8 @@ class TranslationHistoryItem(QFrame):
     
     def matches_search(self, query: str) -> bool:
         """Check if this item matches the search query."""
+        if not query:
+            return True
         query = query.lower()
         return (query in self.translation.source_text.lower() or 
                 query in self.translation.target_text.lower() or
@@ -529,7 +533,7 @@ class HistoryPanel(QWidget):
     
     def _focus_search(self) -> None:
         """Focus the search input."""
-        self.search_input.setFocus()
+        self.search_input.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_input.selectAll()
     
     def _filter_history(self, query: str) -> None:
@@ -575,6 +579,9 @@ class HistoryPanel(QWidget):
             self.history_items.clear()
             self.filtered_items.clear()
             self._item_counter = 0
+            
+            # Clear search input as well
+            self.search_input.clear()
             
             self._update_display()
             self._update_buttons()
@@ -694,8 +701,8 @@ class HistoryPanel(QWidget):
         for item in self.filtered_items:
             item.setVisible(True)
         
-        # Update empty state
-        self.empty_label.setVisible(len(self.filtered_items) == 0)
+        # Update empty state - show empty label when no history items exist
+        self.empty_label.setVisible(len(self.history_items) == 0)
         
         # Update count
         if self.search_input.text().strip():

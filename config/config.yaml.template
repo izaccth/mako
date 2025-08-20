@@ -1,0 +1,89 @@
+# Mako Configuration Template
+# Copy this file to ~/.config/interpretation/config.yaml and customize as needed
+
+# Audio processing configuration
+audio:
+  sample_rate: 16000
+  buffer_size: 4096
+  device_id: null  # null for default device
+  noise_reduction: true
+  vad_threshold: 0.5
+  silence_timeout_seconds: 2.0
+
+# Automatic Speech Recognition (ASR) configuration
+asr:
+  primary_model: "pythaiASR"
+  fallback_models: ["thonburian_whisper", "faster_whisper"]
+  device_preference: "cuda"  # cuda, cpu, auto
+  confidence_threshold: 0.7
+  language: "th"  # Thai language code
+  enable_fallback: true
+
+# Machine Translation (MT) configuration
+mt:
+  primary_model: "marianmt_opus"
+  fallback_models: ["m2m_100", "nllb_200"]
+  device_preference: "cuda"  # cuda, cpu, auto
+  confidence_threshold: 0.8
+  source_language: "th"  # Thai
+  target_language: "en"  # English
+  enable_fallback: true
+
+# GUI configuration
+gui:
+  theme: "light"  # light, dark, auto
+  font_size: 12
+  show_confidence: true
+  window_width: 1200
+  window_height: 800
+  enable_audio_visualization: true
+
+# System resource management
+system:
+  max_memory_usage_gb: 12
+  max_gpu_temperature: 75
+  enable_logging: true
+  log_level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  thread_pool_size: 4
+  enable_mixed_precision: false
+
+# Logging configuration
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file_logging: true
+  console_logging: true
+  max_file_size_mb: 10
+  backup_count: 5
+
+# Model management configuration
+model:
+  cache_dir: null  # null for default ~/.cache/interpretation_models
+  max_cache_size_gb: 20
+  auto_download: true
+  verify_checksums: true
+  cleanup_on_exit: false
+
+# Language configuration
+language:
+  source: "th"  # Thai
+  target: "en"  # English
+  supported_languages: ["th", "en"]
+  auto_detect: false
+
+# Monitoring and metrics configuration
+monitoring:
+  enabled: true
+  log_dir: null  # null for default ~/.cache/interpretation_logs
+  collection_interval_seconds: 5.0
+  max_metrics_in_memory: 10000
+  enable_performance_monitoring: true
+  enable_system_monitoring: true
+  enable_health_monitoring: true
+  auto_export_interval_hours: 1
+  max_log_files: 10
+
+# Application metadata (automatically managed)
+version: "0.1.0"
+config_version: "1.0"
+last_updated: null

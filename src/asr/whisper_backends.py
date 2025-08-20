@@ -404,11 +404,6 @@ class ThonburianWhisperBackend(IASRBackend):
         elif audio_data.dtype != np.float32:
             audio_data = audio_data.astype(np.float32)
             
-        # Normalize audio to [-1, 1] range if not already normalized
-        max_val = np.max(np.abs(audio_data))
-        if max_val > 1.0:
-            audio_data = audio_data / max_val
-            
         # Resample to 16kHz if needed
         if sample_rate != 16000:
             try:
@@ -420,6 +415,11 @@ class ThonburianWhisperBackend(IASRBackend):
                 )
             except ImportError:
                 logger.warning("librosa not available for resampling. Using original sample rate.")
+        
+        # Normalize audio to [-1, 1] range after resampling
+        max_val = np.max(np.abs(audio_data))
+        if max_val > 1.0:
+            audio_data = audio_data / max_val
                 
         return audio_data
     
@@ -854,11 +854,6 @@ class FasterWhisperBackend(IASRBackend):
         elif audio_data.dtype != np.float32:
             audio_data = audio_data.astype(np.float32)
             
-        # Normalize audio to [-1, 1] range if not already normalized
-        max_val = np.max(np.abs(audio_data))
-        if max_val > 1.0:
-            audio_data = audio_data / max_val
-            
         # Resample to 16kHz if needed (Faster-Whisper handles this internally)
         if sample_rate != 16000:
             try:
@@ -870,5 +865,10 @@ class FasterWhisperBackend(IASRBackend):
                 )
             except ImportError:
                 logger.warning("librosa not available for resampling. Faster-Whisper will handle it.")
+        
+        # Normalize audio to [-1, 1] range after resampling
+        max_val = np.max(np.abs(audio_data))
+        if max_val > 1.0:
+            audio_data = audio_data / max_val
                 
         return audio_data

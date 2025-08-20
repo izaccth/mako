@@ -10,6 +10,7 @@ from src.audio.data_models import ASRResult, TranslationResult
 from src.models.data_models import ModelMetadata, ModelType
 
 
+@pytest.mark.unit
 class TestM2MBackend:
     """Test cases for M2M-100 backend."""
     
@@ -17,7 +18,9 @@ class TestM2MBackend:
     def backend(self):
         """Create M2M-100 backend instance."""
         with patch('src.mt.m2m_backend.TRANSFORMERS_AVAILABLE', True):
-            return M2MBackend()
+            with patch('src.mt.m2m_backend.torch') as mock_torch:
+                mock_torch.cuda.is_available.return_value = True
+                return M2MBackend()
     
     @pytest.fixture
     def mock_model(self):
@@ -457,6 +460,7 @@ M2M_TEST_PAIRS = [
 ]
 
 
+@pytest.mark.integration
 class TestM2MBackendIntegration:
     """Integration tests for M2M-100 backend with sample data."""
     

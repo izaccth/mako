@@ -533,6 +533,21 @@ class PipelineConnector(QObject):
                 if is_processing:
                     self.pipeline_state_changed.emit("processing")
             
+            # Update audio visualization with real-time data
+            if (self.is_listening and 
+                hasattr(self.processing_pipeline, 'audio_processor') and
+                self.processing_pipeline.audio_processor):
+                try:
+                    # Get current audio data from processor
+                    audio_data = self.processing_pipeline.audio_processor.get_current_audio_data()
+                    if audio_data is not None and len(audio_data) > 0:
+                        # Update GUI audio visualization
+                        if hasattr(self.main_window, 'update_audio_visualization'):
+                            self.main_window.update_audio_visualization(audio_data)
+                except Exception as audio_error:
+                    # Don't log audio errors too frequently to avoid spam
+                    pass
+            
         except Exception as e:
             logger.error(f"Error checking pipeline status: {e}")
     
@@ -543,6 +558,6 @@ class PipelineConnector(QObject):
             "is_listening": self.is_listening,
             "current_language_pair": self.current_language_pair,
             "pipeline_available": self.processing_pipeline is not None,
-            "resource_monitoring": self.resource_timer.isActive(),
-            "pipeline_monitoring": self.pipeline_timer.isActive()
+            "resource_monitoring": self.resource_timer.isActive() if hasattr(self.resource_timer, 'isActive') else False,
+            "pipeline_monitoring": self.pipeline_timer.isActive() if hasattr(self.pipeline_timer, 'isActive') else False
         }

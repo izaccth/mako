@@ -16,7 +16,7 @@ from PyQt6.QtTest import QTest
 from src.gui.main_window import MainWindow, LanguageToggle, TextDisplayPanel
 from src.gui.audio_visualization import AudioVisualizationPanel
 from src.gui.status_indicators import ProcessingStatusPanel, PerformanceMetricsWidget, ProcessingState
-from src.config.schemas import ApplicationConfig, GUIConfig
+from src.config.schemas import ApplicationConfig, GuiConfig
 from src.audio.data_models import ASRResult, TranslationResult
 
 
@@ -35,7 +35,7 @@ def qapp():
 def config():
     """Create test configuration."""
     return ApplicationConfig(
-        gui=GUIConfig(
+        gui=GuiConfig(
             window_width=800,
             window_height=600,
             theme="light",

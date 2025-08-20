@@ -314,6 +314,36 @@ def sample_mt_model_metadata():
     )
 
 
+# Monitoring Mock Fixtures
+@pytest.fixture(autouse=True)
+def mock_monitoring_dependencies():
+    """Mock monitoring dependencies that may not be available in test environment."""
+    import sys
+    from unittest.mock import Mock, patch
+    
+    # Mock psutil if not available
+    if 'psutil' not in sys.modules:
+        mock_psutil = Mock()
+        mock_psutil.cpu_percent.return_value = 45.0
+        mock_psutil.virtual_memory.return_value = Mock(
+            percent=60.0, used=8*1024**3, available=4*1024**3
+        )
+        mock_psutil.disk_usage.return_value = Mock(percent=50.0)
+        sys.modules['psutil'] = mock_psutil
+    
+    # Mock GPUtil if not available
+    if 'GPUtil' not in sys.modules:
+        mock_gputil = Mock()
+        mock_gpu = Mock()
+        mock_gpu.load = 0.7
+        mock_gpu.memoryUsed = 2048  # MB
+        mock_gpu.temperature = 65
+        mock_gputil.getGPUs.return_value = [mock_gpu]
+        sys.modules['GPUtil'] = mock_gputil
+    
+    yield
+
+
 # Mock Backend Fixtures
 @pytest.fixture
 def mock_asr_backend():
@@ -561,6 +591,177 @@ def stress_test_data():
         "expected_memory_limit_gb": 12,
         "expected_cpu_limit_percent": 80
     }
+
+
+# Monitoring Configuration Fixtures
+@pytest.fixture
+def sample_monitoring_config():
+    """Create sample MonitoringConfig for testing."""
+    from src.config.schemas import MonitoringConfig
+    return MonitoringConfig(
+        enabled=True,
+        log_dir=None,  # Will use default
+        collection_interval_seconds=5.0,
+        max_metrics_in_memory=10000,
+        enable_performance_monitoring=True,
+        enable_system_monitoring=True,
+        enable_health_monitoring=True,
+        auto_export_interval_hours=1,
+        max_log_files=10
+    )
+
+
+@pytest.fixture
+def custom_monitoring_config(temp_dir):
+    """Create custom MonitoringConfig with temporary directory."""
+    from src.config.schemas import MonitoringConfig
+    custom_log_dir = temp_dir / "custom_monitoring_logs"
+    custom_log_dir.mkdir(parents=True, exist_ok=True)
+    
+    return MonitoringConfig(
+        enabled=True,
+        log_dir=str(custom_log_dir),
+        collection_interval_seconds=10.0,
+        max_metrics_in_memory=5000,
+        enable_performance_monitoring=False,
+        enable_system_monitoring=True,
+        enable_health_monitoring=True,
+        auto_export_interval_hours=2,
+        max_log_files=5
+    )
+
+
+@pytest.fixture
+def disabled_monitoring_config():
+    """Create disabled MonitoringConfig for testing graceful degradation."""
+    from src.config.schemas import MonitoringConfig
+    return MonitoringConfig(
+        enabled=False,
+        log_dir=None,
+        collection_interval_seconds=5.0,
+        max_metrics_in_memory=1000,
+        enable_performance_monitoring=False,
+        enable_system_monitoring=False,
+        enable_health_monitoring=False,
+        auto_export_interval_hours=1,
+        max_log_files=5
+    )
+
+
+@pytest.fixture
+def monitoring_config_with_temp_dir(temp_dir):
+    """Create MonitoringConfig with temporary directory for testing."""
+    from src.config.schemas import MonitoringConfig
+    monitoring_log_dir = temp_dir / "monitoring_logs"
+    monitoring_log_dir.mkdir(parents=True, exist_ok=True)
+    
+    return MonitoringConfig(
+        enabled=True,
+        log_dir=str(monitoring_log_dir),
+        collection_interval_seconds=1.0,  # Fast for testing
+        max_metrics_in_memory=1000,
+        enable_performance_monitoring=True,
+        enable_system_monitoring=True,
+        enable_health_monitoring=True,
+        auto_export_interval_hours=1,
+        max_log_files=3
+    )
+
+
+@pytest.fixture
+def mock_monitoring_manager():
+    """Create a mock monitoring manager for testing."""
+    mock = Mock()
+    mock.start.return_value = None
+    mock.stop.return_value = None
+    mock.register_component.return_value = None
+    mock.record_performance.return_value = None
+    mock.get_health_report.return_value = {
+        'timestamp': datetime.now().isoformat(),
+        'system_metrics': {
+            'cpu_percent': 45.0,
+            'memory_percent': 60.0,
+            'gpu_utilization': 70.0,
+            'gpu_temperature': 65.0
+        },
+        'component_health': {},
+        'performance_stats': {},
+        'issues': []
+    }
+    
+    # Mock context manager for measure_operation
+    mock_context = Mock()
+    mock_context.__enter__ = Mock(return_value=mock_context)
+    mock_context.__exit__ = Mock(return_value=None)
+    mock.measure_operation.return_value = mock_context
+    
+    return mock
+
+
+@pytest.fixture
+def failing_monitoring_manager():
+    """Create a mock monitoring manager that fails for testing error handling."""
+    mock = Mock()
+    mock.start.side_effect = Exception("Monitoring initialization failed")
+    mock.stop.side_effect = Exception("Monitoring stop failed")
+    mock.register_component.side_effect = Exception("Component registration failed")
+    mock.record_performance.side_effect = Exception("Performance recording failed")
+    mock.get_health_report.side_effect = Exception("Health report generation failed")
+    return mock
+
+
+# Complete Application Configuration Fixtures
+@pytest.fixture
+def sample_application_config_with_monitoring(sample_monitoring_config):
+    """Create complete ApplicationConfig with monitoring for testing."""
+    from src.config.schemas import ApplicationConfig
+    config = ApplicationConfig()
+    config.monitoring = sample_monitoring_config
+    return config
+
+
+@pytest.fixture
+def application_config_with_custom_monitoring(custom_monitoring_config):
+    """Create ApplicationConfig with custom monitoring configuration."""
+    from src.config.schemas import ApplicationConfig
+    config = ApplicationConfig()
+    config.monitoring = custom_monitoring_config
+    return config
+
+
+@pytest.fixture
+def application_config_with_disabled_monitoring(disabled_monitoring_config):
+    """Create ApplicationConfig with disabled monitoring."""
+    from src.config.schemas import ApplicationConfig
+    config = ApplicationConfig()
+    config.monitoring = disabled_monitoring_config
+    return config
+
+
+@pytest.fixture
+def temp_config_dir(temp_dir):
+    """Create temporary configuration directory."""
+    config_dir = temp_dir / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    return config_dir
+
+
+@pytest.fixture
+def temp_monitoring_log_dir(temp_dir):
+    """Create temporary monitoring log directory."""
+    log_dir = temp_dir / "monitoring_logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    return log_dir
+
+
+# Configuration Management Fixtures
+@pytest.fixture
+def reset_config_manager():
+    """Reset the global configuration manager for clean test state."""
+    from src.config.manager import reset_config_manager
+    reset_config_manager()
+    yield
+    reset_config_manager()  # Also reset after test
 
 
 # Test Markers

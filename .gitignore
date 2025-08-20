@@ -29,12 +29,21 @@ env/
 ENV/
 .env
 
+# UV specific files
+.python-version
+uv.lock
+
+# Deprecated files (kept for rollback)
+# Note: requirements.txt and setup.py are deprecated but kept temporarily
+
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.kiro/
+mako.code-workspace
 
 # OS
 .DS_Store
@@ -88,3 +97,53 @@ htmlcov/
 # Temporary files
 *.tmp
 *.temp
+
+# Generated reports and validation files
+*_SUMMARY.md
+*_VALIDATION_*.md
+*_validation_*.md
+*_validation_*.json
+*_validation_*.txt
+*_report*.json
+*_report*.txt
+*_analysis*.json
+spec_*_report*.json
+archive_structure_report*.json
+documentation_analysis*.json
+specification_evaluation*.json
+deployment_validation.log
+
+# Task and implementation summaries (generated files)
+TASK_*_SUMMARY.md
+TASK_*_IMPLEMENTATION_SUMMARY.md
+TASK_*_COMPLETION_SUMMARY.md
+*_IMPLEMENTATION_SUMMARY.md
+SPEC_CLEANUP_IMPLEMENTATION_SUMMARY.md
+
+# Temporary version artifacts
+=*.*.*
+
+# Test results
+app_initialization_test_results.json
+config_loading_test_results.json
+config_startup_compatibility_results.json
+config_startup_test_results.json
+final_config_startup_results.json
+config_field_mapping_analysis.md
+validator_schema_mapping_table.md
+validation_summary.md
+coverage.xml
+
+# Backups
+backups/
+
+# Temporary test files
+test_app_initialization.py
+test_config_loading.py
+test_config_startup.py
+test_config_startup_simple.py
+test_final_config_startup.py
+tests/test_task_10_monitoring_startup_validation.py
+tests/test_whisper_optimization_basic.py
+tests/test_whisper_real_validation.py
+tests/test_whisper_validation_optimization.py

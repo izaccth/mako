@@ -15,6 +15,7 @@ from src.audio.data_models import AudioChunk, ASRResult, TranslationResult
 from src.config.schemas import ApplicationConfig
 
 
+@pytest.mark.integration
 class TestGUIPipelineIntegration:
     """Test GUI-pipeline integration connections."""
     

@@ -4,10 +4,10 @@ from .data_models import ASRConfig, MTConfig, AudioConfig, SystemConfig, UIConfi
 
 # Import other modules conditionally to avoid dependency issues during testing
 try:
-    from .manager import ConfigManager
-    from .schemas import ConfigSchema
-    from .error_handling import ConfigError
-    from .logging_config import setup_logging
+    from .manager import ConfigurationManager, get_config_manager
+    from .schemas import ApplicationConfig
+    from .error_handling import InterpretationError
+    from .logging_config import setup_logging, get_logger
     
     __all__ = [
         'ASRConfig',
@@ -15,10 +15,12 @@ try:
         'AudioConfig',
         'SystemConfig',
         'UIConfig',
-        'ConfigManager',
-        'ConfigSchema',
-        'ConfigError',
-        'setup_logging'
+        'ConfigurationManager',
+        'get_config_manager',
+        'ApplicationConfig',
+        'InterpretationError',
+        'setup_logging',
+        'get_logger'
     ]
 except ImportError:
     # If dependencies are missing, only export data models

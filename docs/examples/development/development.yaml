@@ -1,0 +1,85 @@
+# Development Configuration Example
+# Optimized for development with detailed logging and monitoring
+
+audio:
+  sample_rate: 16000
+  chunk_size: 1024  # Development-optimized value for faster response
+  channels: 1  # Required field - mono audio
+  buffer_size: 2048  # Smaller buffer for faster response in development
+  device_id: null
+  noise_reduction: true
+  vad_threshold: 0.4  # More sensitive for development testing
+  silence_timeout_seconds: 1.5
+
+asr:
+  backend: "whisper"  # Required field - whisper backend for development
+  model: "faster_whisper"  # Required field - faster whisper model for development
+  primary_model: "faster_whisper"  # Faster model for development
+  fallback_models: ["pythaiASR"]
+  device_preference: "cpu"  # Use CPU to avoid GPU conflicts during development
+  confidence_threshold: 0.6  # Lower threshold for testing
+  language: "th"
+  enable_fallback: true
+
+mt:
+  backend: "marianmt"  # Required field - marianmt backend
+  model: "marianmt_opus"  # Required field - specific marianmt model
+  primary_model: "marianmt_opus"
+  fallback_models: ["m2m_100"]
+  device_preference: "cpu"
+  confidence_threshold: 0.7
+  source_language: "th"
+  target_language: "en"
+  enable_fallback: true
+
+gui:
+  theme: "light"
+  font_size: 11
+  show_confidence: true
+  window_width: 1000
+  window_height: 700
+  enable_audio_visualization: true
+
+system:
+  max_memory_usage_gb: 8  # Conservative for development
+  max_gpu_temperature: 70
+  enable_logging: true
+  log_level: "DEBUG"  # Detailed logging for development
+  thread_pool_size: 2
+  enable_mixed_precision: false
+
+logging:
+  level: "DEBUG"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s"
+  file_logging: true
+  console_logging: true
+  max_file_size_mb: 5
+  backup_count: 3
+
+model:
+  cache_dir: null
+  max_cache_size_gb: 10  # Smaller cache for development
+  auto_download: true
+  verify_checksums: true
+  cleanup_on_exit: false
+
+language:
+  source: "th"
+  target: "en"
+  supported_languages: ["th", "en"]
+  auto_detect: false
+
+# Enhanced monitoring for development
+monitoring:
+  enabled: true
+  log_dir: "./logs/monitoring"  # Local logs for development
+  collection_interval_seconds: 2.0  # More frequent collection for development
+  max_metrics_in_memory: 5000
+  enable_performance_monitoring: true
+  enable_system_monitoring: true
+  enable_health_monitoring: true
+  auto_export_interval_hours: 0.5  # Export more frequently
+  max_log_files: 20  # Keep more logs for debugging
+
+version: "0.1.0"
+config_version: "1.0"

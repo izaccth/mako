@@ -1,0 +1,90 @@
+{
+  "_comment": "Mako Configuration Template - JSON Format",
+  "_instructions": "Copy this file to ~/.config/interpretation/config.json and customize as needed",
+  
+  "audio": {
+    "sample_rate": 16000,
+    "buffer_size": 4096,
+    "device_id": null,
+    "noise_reduction": true,
+    "vad_threshold": 0.5,
+    "silence_timeout_seconds": 2.0
+  },
+  
+  "asr": {
+    "primary_model": "pythaiASR",
+    "fallback_models": ["thonburian_whisper", "faster_whisper"],
+    "device_preference": "cuda",
+    "confidence_threshold": 0.7,
+    "language": "th",
+    "enable_fallback": true
+  },
+  
+  "mt": {
+    "primary_model": "marianmt_opus",
+    "fallback_models": ["m2m_100", "nllb_200"],
+    "device_preference": "cuda",
+    "confidence_threshold": 0.8,
+    "source_language": "th",
+    "target_language": "en",
+    "enable_fallback": true
+  },
+  
+  "gui": {
+    "theme": "light",
+    "font_size": 12,
+    "show_confidence": true,
+    "window_width": 1200,
+    "window_height": 800,
+    "enable_audio_visualization": true
+  },
+  
+  "system": {
+    "max_memory_usage_gb": 12,
+    "max_gpu_temperature": 75,
+    "enable_logging": true,
+    "log_level": "INFO",
+    "thread_pool_size": 4,
+    "enable_mixed_precision": false
+  },
+  
+  "logging": {
+    "level": "INFO",
+    "format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    "file_logging": true,
+    "console_logging": true,
+    "max_file_size_mb": 10,
+    "backup_count": 5
+  },
+  
+  "model": {
+    "cache_dir": null,
+    "max_cache_size_gb": 20,
+    "auto_download": true,
+    "verify_checksums": true,
+    "cleanup_on_exit": false
+  },
+  
+  "language": {
+    "source": "th",
+    "target": "en",
+    "supported_languages": ["th", "en"],
+    "auto_detect": false
+  },
+  
+  "monitoring": {
+    "enabled": true,
+    "log_dir": null,
+    "collection_interval_seconds": 5.0,
+    "max_metrics_in_memory": 10000,
+    "enable_performance_monitoring": true,
+    "enable_system_monitoring": true,
+    "enable_health_monitoring": true,
+    "auto_export_interval_hours": 1,
+    "max_log_files": 10
+  },
+  
+  "version": "0.1.0",
+  "config_version": "1.0",
+  "last_updated": null
+}

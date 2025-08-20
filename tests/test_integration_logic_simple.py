@@ -43,6 +43,7 @@ class MockProcessingResult:
     error_message: Optional[str] = None
 
 
+@pytest.mark.integration
 class TestIntegrationLogicSimple:
     """Test integration logic without external dependencies."""
     

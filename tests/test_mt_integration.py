@@ -7,6 +7,7 @@ from src.mt.manager import MTManager, MTBackendType
 from src.audio.data_models import TranslationResult
 
 
+@pytest.mark.integration
 class TestMTIntegration:
     """Integration tests for MT pipeline."""
     

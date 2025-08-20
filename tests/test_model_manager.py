@@ -11,6 +11,7 @@ from src.models.data_models import ModelType, DeviceType, LoadRequest, ModelStat
 from src.config.schemas import SystemConfig, ModelConfig
 
 
+@pytest.mark.unit
 class TestModelManager:
     """Test cases for ModelManager."""
     

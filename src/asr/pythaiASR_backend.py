@@ -214,32 +214,18 @@ class PyThaiASRBackend(IASRBackend):
         start_time = time.time()
         results = []
         
-        try:
-            # Determine optimal batch size based on available memory and chunk count
-            optimal_batch_size = self._calculate_optimal_batch_size(len(audio_chunks))
+        # Determine optimal batch size based on available memory and chunk count
+        optimal_batch_size = self._calculate_optimal_batch_size(len(audio_chunks))
+        
+        # Process in optimized batches
+        for i in range(0, len(audio_chunks), optimal_batch_size):
+            batch = audio_chunks[i:i + optimal_batch_size]
+            batch_results = self._process_batch_optimized(batch)
+            results.extend(batch_results)
             
-            # Process in optimized batches
-            for i in range(0, len(audio_chunks), optimal_batch_size):
-                batch = audio_chunks[i:i + optimal_batch_size]
-                batch_results = self._process_batch_optimized(batch)
-                results.extend(batch_results)
-                
-                # Allow for memory cleanup between batches
-                if self.device == "cuda" and torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                    
-        except Exception as e:
-            logger.error(f"Batch transcription failed: {str(e)}")
-            # Return empty results for failed batch
-            for chunk in audio_chunks:
-                results.append(ASRResult(
-                    text="",
-                    confidence=0.0,
-                    language="th",
-                    processing_time_ms=0,
-                    model_used=self.model_name,
-                    alternatives=[]
-                ))
+            # Allow for memory cleanup between batches
+            if self.device == "cuda" and torch.cuda.is_available():
+                torch.cuda.empty_cache()
                 
         total_time = time.time() - start_time
         logger.info(f"Batch transcription completed: {len(audio_chunks)} chunks in {total_time:.2f}s")
@@ -361,14 +347,16 @@ class PyThaiASRBackend(IASRBackend):
                 
         except Exception as e:
             logger.error(f"Optimized batch processing failed: {str(e)}")
-            # Fallback to individual processing
+            # Fallback to individual processing - ensure we process ALL chunks
+            results = []  # Clear any partial results
             for chunk in batch:
                 try:
                     result = self.transcribe(chunk)
                     results.append(result)
-                except Exception:
+                except Exception as chunk_error:
+                    logger.error(f"Individual chunk processing failed: {str(chunk_error)}")
                     results.append(ASRResult(
-                        text="",
+                        text="[transcription failed]",
                         confidence=0.0,
                         language="th",
                         processing_time_ms=0,

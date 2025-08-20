@@ -11,13 +11,14 @@ from datetime import datetime
 from contextlib import asynccontextmanager
 
 from .config import get_config_manager, get_logger, ApplicationConfig
-from .config.error_handling import ErrorRecoveryManager, handle_error
+from .config.error_handling import ErrorRecoveryManager, handle_error, GuiInitializationError
 from .config.monitoring import MonitoringManager
 from .models.manager import ModelManager
 from .asr.manager import ASRManager
 from .mt.manager import MTManager
 from .audio.processor import AudioProcessor
 from .gui.app import InterpretationApp
+from .gui.headless_mode import HeadlessMode
 from .processing_pipeline import ProcessingPipeline, PipelineConfig, processing_pipeline_context
 
 
@@ -73,6 +74,7 @@ class ApplicationOrchestrator:
         self.mt_manager: Optional[MTManager] = None
         self.audio_processor: Optional[AudioProcessor] = None
         self.gui_app: Optional[InterpretationApp] = None
+        self.headless_mode: Optional[HeadlessMode] = None
         
         # Processing pipeline
         self.processing_pipeline: Optional[ProcessingPipeline] = None
@@ -150,18 +152,42 @@ class ApplicationOrchestrator:
             
             # Monitoring manager
             start_time = datetime.now()
-            self.monitoring_manager = MonitoringManager(self.config.monitoring)
-            await self.monitoring_manager.start()
+            if self.config.monitoring.enabled:
+                try:
+                    # Extract log_dir from monitoring config, use default if None
+                    log_dir = None
+                    if self.config.monitoring.log_dir:
+                        log_dir = Path(self.config.monitoring.log_dir)
+                    
+                    self.monitoring_manager = MonitoringManager(log_dir=log_dir)
+                    self.monitoring_manager.start()
+                    self.logger.info("Monitoring manager initialized and started")
+                except Exception as e:
+                    # Log the error but continue with application startup
+                    self.logger.warning(f"Failed to initialize monitoring manager: {e}")
+                    self.logger.warning("Application will continue without monitoring capabilities")
+                    self.monitoring_manager = None
+                    # Log the error for debugging but don't re-raise
+                    handle_error(e, "ApplicationOrchestrator._initialize_infrastructure.monitoring", 
+                               reraise=False)
+            else:
+                self.monitoring_manager = None
+                self.logger.info("Monitoring is disabled in configuration")
             self.component_load_times["monitoring"] = (datetime.now() - start_time).total_seconds()
             
             # Model manager
             start_time = datetime.now()
-            self.model_manager = ModelManager(
-                config=self.config.models,
-                monitoring_manager=self.monitoring_manager
-            )
-            await self.model_manager.initialize()
-            self.component_load_times["model_manager"] = (datetime.now() - start_time).total_seconds()
+            try:
+                self.model_manager = ModelManager(
+                    system_config=self.config.system,
+                    model_config=self.config.model
+                )
+                await self.model_manager.initialize()
+                self.component_load_times["model_manager"] = (datetime.now() - start_time).total_seconds()
+            except Exception as e:
+                self.logger.error(f"Model manager initialization failed: {e}")
+                # Re-raise this error as model manager is critical
+                raise
             
             self.logger.info("Infrastructure components initialized successfully")
             return True
@@ -179,29 +205,25 @@ class ApplicationOrchestrator:
             # Audio processor
             start_time = datetime.now()
             self.audio_processor = AudioProcessor(
-                config=self.config.audio,
-                monitoring_manager=self.monitoring_manager
+                sample_rate=self.config.audio.sample_rate,
+                channels=self.config.audio.channels,
+                chunk_size=self.config.audio.buffer_size,
+                buffer_duration=10.0,  # Default buffer duration
+                vad_aggressiveness=2,  # Default VAD aggressiveness
+                device_id=int(self.config.audio.device_id) if self.config.audio.device_id and self.config.audio.device_id.isdigit() else None
             )
             await self.audio_processor.initialize()
             self.component_load_times["audio_processor"] = (datetime.now() - start_time).total_seconds()
             
             # ASR manager
             start_time = datetime.now()
-            self.asr_manager = ASRManager(
-                config=self.config.asr,
-                model_manager=self.model_manager,
-                monitoring_manager=self.monitoring_manager
-            )
+            self.asr_manager = ASRManager()
             await self.asr_manager.initialize()
             self.component_load_times["asr_manager"] = (datetime.now() - start_time).total_seconds()
             
             # MT manager
             start_time = datetime.now()
-            self.mt_manager = MTManager(
-                config=self.config.mt,
-                model_manager=self.model_manager,
-                monitoring_manager=self.monitoring_manager
-            )
+            self.mt_manager = MTManager()
             await self.mt_manager.initialize()
             self.component_load_times["mt_manager"] = (datetime.now() - start_time).total_seconds()
             
@@ -294,40 +316,140 @@ class ApplicationOrchestrator:
             return None
     
     async def _initialize_gui(self) -> bool:
-        """Initialize GUI components in a separate thread."""
+        """Initialize GUI components with platform compatibility or headless mode."""
         try:
-            self.logger.info("Initializing GUI components...")
-            
             start_time = datetime.now()
             
-            # Create GUI application
-            self.gui_app = InterpretationApp(self.config)
+            # Check if headless mode is requested or required
+            headless_requested = getattr(self.config, 'headless_mode', False)
             
-            # Setup GUI in separate thread to avoid blocking
-            def setup_gui():
-                try:
-                    self.gui_app.setup_application()
-                    self.gui_app.create_main_window()
-                    self.logger.info("GUI setup completed")
-                except Exception as e:
-                    self.logger.error(f"GUI setup failed: {e}")
-                    raise
+            # Initialize headless mode detector for environment check
+            headless_detector = HeadlessMode(self.config)
+            headless_environment = headless_detector.is_headless_environment()
             
-            # Run GUI setup in thread
-            self.gui_thread = threading.Thread(target=setup_gui, daemon=True)
-            self.gui_thread.start()
-            self.gui_thread.join(timeout=10.0)  # Wait up to 10 seconds
+            if headless_requested or headless_environment:
+                self.logger.info("Initializing headless mode...")
+                self.headless_mode = headless_detector
+                self.component_load_times["headless"] = (datetime.now() - start_time).total_seconds()
+                self.logger.info("Headless mode initialized successfully")
+                return True
             
-            if self.gui_thread.is_alive():
-                self.logger.error("GUI initialization timed out")
-                return False
+            # Try to initialize GUI with platform compatibility
+            self.logger.info("Initializing GUI components with platform compatibility...")
             
-            self.component_load_times["gui"] = (datetime.now() - start_time).total_seconds()
-            self.logger.info("GUI components initialized successfully")
-            return True
+            try:
+                # Import platform compatibility components
+                from .gui.platform_compatibility import PlatformCompatibilityManager
+                from .gui.initialization_service import GuiInitializationService
+                from .gui.error_recovery import GuiErrorRecovery
+                from .gui.platform_diagnostics import LinuxPlatformDiagnostics
+                
+                # Initialize platform compatibility manager
+                platform_manager = PlatformCompatibilityManager(self.config)
+                
+                # Initialize GUI initialization service
+                gui_service = GuiInitializationService(platform_manager)
+                
+                # Initialize error recovery system
+                error_recovery = GuiErrorRecovery(self.config.gui)
+                
+                # Attempt GUI initialization with platform compatibility
+                gui_result = await gui_service.initialize_gui(self.config)
+                
+                if gui_result.success:
+                    self.logger.info(f"GUI initialized successfully with plugin: {gui_result.plugin_used}")
+                    
+                    # Create InterpretationApp with the initialized QApplication
+                    interpretation_app = await gui_service.create_interpretation_app(self.config)
+                    
+                    if interpretation_app:
+                        self.gui_app = interpretation_app
+                        
+                        # Setup GUI in separate thread to avoid blocking
+                        def setup_gui():
+                            try:
+                                # The QApplication is already created by the service
+                                self.gui_app.create_main_window()
+                                self.logger.info("GUI setup completed")
+                            except Exception as e:
+                                self.logger.error(f"GUI setup failed: {e}")
+                                raise
+                        
+                        # Run GUI setup in thread
+                        self.gui_thread = threading.Thread(target=setup_gui, daemon=True)
+                        self.gui_thread.start()
+                        self.gui_thread.join(timeout=10.0)  # Wait up to 10 seconds
+                        
+                        if self.gui_thread.is_alive():
+                            self.logger.error("GUI setup timed out")
+                            raise RuntimeError("GUI setup timeout")
+                        
+                        self.component_load_times["gui"] = (datetime.now() - start_time).total_seconds()
+                        self.logger.info("GUI components initialized successfully")
+                        return True
+                    else:
+                        self.logger.error("Failed to create InterpretationApp")
+                        raise RuntimeError("InterpretationApp creation failed")
+                else:
+                    # GUI initialization failed, handle with error recovery
+                    self.logger.warning(f"GUI initialization failed: {gui_result.error_message}")
+                    
+                    # Generate diagnostic report
+                    if gui_result.diagnostic_info:
+                        diagnostics = LinuxPlatformDiagnostics()
+                        diagnostic_summary = diagnostics.generate_platform_compatibility_summary(
+                            gui_result.diagnostic_info.platform_info,
+                            gui_result.diagnostic_info.dependency_status
+                        )
+                        self.logger.info(f"Platform compatibility summary:\n{diagnostic_summary}")
+                    
+                    # Attempt error recovery
+                    recovery_context = {
+                        "gui_result": gui_result,
+                        "initialization_attempts": gui_result.attempts_made,
+                        "fallback_attempted": gui_result.fallback_attempted
+                    }
+                    
+                    # Create a generic error for recovery
+                    gui_error = GuiInitializationError(gui_result.error_message or "GUI initialization failed")
+                    recovery_result = await error_recovery.handle_gui_error(gui_error, recovery_context)
+                    
+                    if recovery_result.success and recovery_result.fallback_mode == "headless":
+                        # Graceful degradation to headless mode
+                        self.logger.info("Gracefully degrading to headless mode after GUI failure")
+                        self.gui_app = None
+                        self.headless_mode = headless_detector
+                        
+                        # Enable headless mode in error recovery
+                        await error_recovery.enable_headless_fallback()
+                        
+                        self.component_load_times["headless_fallback"] = (datetime.now() - start_time).total_seconds()
+                        self.logger.info("Headless mode fallback initialized successfully")
+                        
+                        # Log user guidance
+                        if recovery_result.user_guidance:
+                            for guidance in recovery_result.user_guidance:
+                                self.logger.info(f"User guidance: {guidance}")
+                        
+                        return True
+                    else:
+                        # Recovery failed
+                        self.logger.error(f"GUI error recovery failed: {recovery_result.error_message}")
+                        raise RuntimeError(f"GUI initialization and recovery failed: {recovery_result.error_message}")
+                
+            except Exception as gui_error:
+                self.logger.warning(f"GUI initialization with platform compatibility failed: {gui_error}")
+                self.logger.info("Attempting basic fallback to headless mode...")
+                
+                # Basic fallback to headless mode without platform compatibility
+                self.gui_app = None
+                self.headless_mode = HeadlessMode(self.config)
+                self.component_load_times["headless_fallback"] = (datetime.now() - start_time).total_seconds()
+                self.logger.info("Basic headless mode fallback initialized successfully")
+                return True
             
         except Exception as e:
-            self.logger.error(f"GUI initialization failed: {e}")
+            self.logger.error(f"GUI/Headless initialization failed: {e}")
             handle_error(e, "ApplicationOrchestrator._initialize_gui")
             return False
     
@@ -336,7 +458,7 @@ class ApplicationOrchestrator:
         try:
             self.logger.info("Setting up component connections...")
             
-            # Create and setup pipeline connector for GUI integration
+            # Setup GUI pipeline connector if GUI is available
             if self.processing_pipeline and self.gui_app and self.gui_app.main_window:
                 from .gui.pipeline_connector import PipelineConnector
                 
@@ -353,13 +475,23 @@ class ApplicationOrchestrator:
                 
                 self.logger.info("Pipeline connector established successfully")
             
+            # Setup headless mode pipeline connection if in headless mode
+            elif self.processing_pipeline and self.headless_mode:
+                self.headless_mode.set_processing_pipeline(self.processing_pipeline)
+                self.logger.info("Headless mode pipeline connection established")
+            
             # Setup configuration change notifications
             if hasattr(self.config_manager, 'add_config_watcher'):
                 self.config_manager.add_config_watcher(self._on_config_changed)
             
             # Setup monitoring callbacks
             if self.monitoring_manager and hasattr(self.monitoring_manager, 'add_alert_callback'):
-                self.monitoring_manager.add_alert_callback(self._on_system_alert)
+                try:
+                    self.monitoring_manager.add_alert_callback(self._on_system_alert)
+                except Exception as e:
+                    # Log monitoring callback setup error but continue
+                    self.logger.warning(f"Failed to setup monitoring alert callback: {e}")
+                    # Continue without alert callbacks
             
             self.logger.info("Component connections established successfully")
             return True
@@ -398,7 +530,12 @@ class ApplicationOrchestrator:
             
             # Check monitoring
             if self.monitoring_manager:
-                health_status["monitoring"] = self.monitoring_manager.get_system_health()
+                try:
+                    health_status["monitoring"] = self.monitoring_manager.get_system_health()
+                except Exception as e:
+                    # Log monitoring health check error but continue
+                    self.logger.warning(f"Failed to get monitoring system health: {e}")
+                    health_status["monitoring"] = False
             
             # Evaluate overall health
             failed_components = [comp for comp, status in health_status.items() if not status]
@@ -429,13 +566,18 @@ class ApplicationOrchestrator:
             # Setup signal handlers for graceful shutdown
             self._setup_signal_handlers()
             
-            # Start GUI in separate thread
+            # Start GUI or headless mode
+            gui_thread = None
             if self.gui_app:
                 gui_thread = threading.Thread(
                     target=self._run_gui,
                     daemon=False
                 )
                 gui_thread.start()
+            elif self.headless_mode:
+                # Run headless mode in the main event loop
+                self.logger.info("Running in headless mode")
+                return await self._run_headless()
             
             # Start background processing tasks
             await self._start_background_tasks()
@@ -447,7 +589,7 @@ class ApplicationOrchestrator:
             await self.shutdown()
             
             # Wait for GUI thread to complete
-            if self.gui_app and gui_thread.is_alive():
+            if gui_thread and gui_thread.is_alive():
                 gui_thread.join(timeout=5.0)
             
             self.logger.info("Application event loop completed")
@@ -472,6 +614,29 @@ class ApplicationOrchestrator:
         except Exception as e:
             self.logger.error(f"GUI thread error: {e}")
             handle_error(e, "ApplicationOrchestrator._run_gui")
+    
+    async def _run_headless(self) -> int:
+        """Run headless mode."""
+        try:
+            if not self.headless_mode:
+                self.logger.error("Headless mode not initialized")
+                return 1
+            
+            # Start background processing tasks
+            await self._start_background_tasks()
+            
+            # Run headless interactive session
+            exit_code = await self.headless_mode.run_interactive()
+            
+            # Perform graceful shutdown
+            await self.shutdown()
+            
+            return exit_code
+            
+        except Exception as e:
+            self.logger.error(f"Headless mode error: {e}")
+            handle_error(e, "ApplicationOrchestrator._run_headless")
+            return 1
     
     async def _start_background_tasks(self) -> None:
         """Start background processing tasks."""
@@ -501,7 +666,12 @@ class ApplicationOrchestrator:
         try:
             while self.state.is_running and not self._shutdown_event.is_set():
                 if self.monitoring_manager:
-                    await self.monitoring_manager.collect_metrics()
+                    try:
+                        await self.monitoring_manager.collect_metrics()
+                    except Exception as e:
+                        # Log monitoring errors but don't stop the task
+                        self.logger.warning(f"Failed to collect monitoring metrics: {e}")
+                        # Continue monitoring despite individual failures
                 await asyncio.sleep(5.0)  # Monitor every 5 seconds
         except asyncio.CancelledError:
             self.logger.info("Monitoring task cancelled")
@@ -548,10 +718,15 @@ class ApplicationOrchestrator:
             
             # Check memory usage and trigger cleanup if needed
             if self.monitoring_manager:
-                memory_usage = self.monitoring_manager.get_memory_usage()
-                if memory_usage > 0.8:  # 80% memory usage
-                    self.logger.info("High memory usage detected, triggering cleanup")
-                    await self._trigger_memory_cleanup()
+                try:
+                    memory_usage = self.monitoring_manager.get_memory_usage()
+                    if memory_usage > 0.8:  # 80% memory usage
+                        self.logger.info("High memory usage detected, triggering cleanup")
+                        await self._trigger_memory_cleanup()
+                except Exception as e:
+                    # Log monitoring error but continue with optimization
+                    self.logger.warning(f"Failed to get memory usage from monitoring: {e}")
+                    # Continue without memory-based cleanup
             
         except Exception as e:
             self.logger.error(f"Performance optimization failed: {e}")
@@ -674,8 +849,13 @@ class ApplicationOrchestrator:
             
             if self.monitoring_manager:
                 self.logger.info("Shutting down monitoring manager...")
-                if hasattr(self.monitoring_manager, 'shutdown'):
-                    await self.monitoring_manager.shutdown()
+                try:
+                    if hasattr(self.monitoring_manager, 'shutdown'):
+                        await self.monitoring_manager.shutdown()
+                except Exception as e:
+                    # Log monitoring shutdown error but continue with other shutdowns
+                    self.logger.warning(f"Failed to shutdown monitoring manager: {e}")
+                    # Continue with shutdown process
             
             self.logger.info("All components shut down successfully")
             
@@ -722,19 +902,6 @@ class ApplicationOrchestrator:
         except Exception as e:
             self.logger.error(f"Error handling config change: {e}")
             handle_error(e, "ApplicationOrchestrator._on_config_changed")
-    
-    def _on_system_alert(self, alert_type: str, level: str, message: str) -> None:
-        """Handle system alerts from monitoring."""
-        try:
-            self.logger.warning(f"System alert [{level}] {alert_type}: {message}")
-            
-            # Forward alert to GUI if available
-            if hasattr(self, 'pipeline_connector') and self.pipeline_connector:
-                self.pipeline_connector.processing_error.emit(f"System Alert: {message}")
-            
-        except Exception as e:
-            self.logger.error(f"Error handling system alert: {e}")
-            handle_error(e, "ApplicationOrchestrator._on_system_alert")
     
     # Public API methods for GUI and external control
     
@@ -828,8 +995,7 @@ class ApplicationOrchestrator:
             
         except Exception as e:
             self.logger.error(f"Error showing settings: {e}")
-            handle_error(e, "ApplicationOrchestrator.show_settings")currently listening")
-                return True
+            handle_error(e, "ApplicationOrchestrator.show_settings")
             
             self.logger.info("Stopping audio capture and processing")
             
@@ -994,17 +1160,22 @@ class ApplicationOrchestrator:
 
 # Context manager for application lifecycle
 @asynccontextmanager
-async def application_context(config_file: Optional[Path] = None):
+async def application_context(config_file: Optional[Path] = None, headless: bool = False):
     """
     Async context manager for application lifecycle.
     
     Args:
         config_file: Optional path to configuration file
+        headless: Run in headless mode
         
     Yields:
         ApplicationOrchestrator instance
     """
     orchestrator = ApplicationOrchestrator(config_file)
+    
+    # Set headless mode in config if requested
+    if headless:
+        orchestrator.config.headless_mode = True
     
     try:
         # Initialize application
@@ -1014,9 +1185,16 @@ async def application_context(config_file: Optional[Path] = None):
         # Set main loop reference
         orchestrator.main_loop = asyncio.get_running_loop()
         
+        # Set running state for testing scenarios
+        # This allows tests to verify the application is properly initialized and ready to run
+        orchestrator.state.is_running = True
+        
         yield orchestrator
         
     finally:
+        # Reset running state before shutdown
+        orchestrator.state.is_running = False
+        
         # Ensure cleanup
         await orchestrator.shutdown()
         await orchestrator._cleanup_complete.wait()

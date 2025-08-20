@@ -318,9 +318,14 @@ class ProcessingPipeline:
     async def _get_next_audio_chunk(self) -> Optional[AudioChunk]:
         """Get the next audio chunk from the audio processor."""
         try:
-            # This would typically be implemented as an async method
-            # For now, we'll simulate it
-            return self.audio_processor.get_audio_chunk()
+            # Get recent audio from the processor
+            if hasattr(self.audio_processor, 'get_recent_audio'):
+                return self.audio_processor.get_recent_audio(0.1)  # 100ms chunks
+            elif hasattr(self.audio_processor, 'get_audio_chunk'):
+                return self.audio_processor.get_audio_chunk()
+            else:
+                self.logger.warning("Audio processor doesn't have expected methods")
+                return None
         except Exception as e:
             self.logger.error(f"Failed to get audio chunk: {e}")
             return None
@@ -461,7 +466,14 @@ class ProcessingPipeline:
         # This would typically be implemented as an async method in the ASR backend
         # For now, we'll run it in a thread pool
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self.asr_backend.transcribe, audio_chunk)
+        
+        # Check if the backend has the expected method
+        if hasattr(self.asr_backend, 'transcribe'):
+            return await loop.run_in_executor(None, self.asr_backend.transcribe, audio_chunk)
+        elif hasattr(self.asr_backend, 'transcribe_audio'):
+            return await loop.run_in_executor(None, self.asr_backend.transcribe_audio, audio_chunk.data)
+        else:
+            raise AttributeError("ASR backend doesn't have expected transcribe method")
     
     async def _perform_mt(self, asr_result: ASRResult) -> Optional[TranslationResult]:
         """
@@ -508,7 +520,14 @@ class ProcessingPipeline:
         # This would typically be implemented as an async method in the MT backend
         # For now, we'll run it in a thread pool
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self.mt_backend.translate_from_asr, asr_result)
+        
+        # Check if the backend has the expected method
+        if hasattr(self.mt_backend, 'translate_from_asr'):
+            return await loop.run_in_executor(None, self.mt_backend.translate_from_asr, asr_result)
+        elif hasattr(self.mt_backend, 'translate'):
+            return await loop.run_in_executor(None, self.mt_backend.translate, asr_result.text)
+        else:
+            raise AttributeError("MT backend doesn't have expected translate method")
     
     async def _batch_processing_loop(self) -> None:
         """Batch processing loop for improved throughput."""

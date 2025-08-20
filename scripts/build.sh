@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Build Script for Real-time Offline Interpretation System
+# Build Script for Mako
 # This script builds wheel and sdist packages using uv
 
 set -e  # Exit on any error
 
-echo "🔨 Building Real-time Offline Interpretation System with uv"
+echo "🔨 Building Mako with uv"
 echo "=========================================================="
 
 # Colors for output
@@ -216,7 +216,7 @@ fi
 print_status "Generating build report..."
 BUILD_REPORT="build_report.txt"
 cat > "$BUILD_REPORT" <<EOF
-Real-time Offline Interpretation System - Build Report
+Mako - Build Report
 =====================================================
 
 Build Date: $(date)

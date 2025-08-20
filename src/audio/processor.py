@@ -2,6 +2,7 @@
 
 import threading
 import time
+import numpy as np
 from typing import Optional, Callable, List
 from .capture import AudioCapture
 from .buffer import AudioBuffer
@@ -160,6 +161,21 @@ class AudioProcessor:
         """
         return self.buffer.get_latest_chunk(duration_seconds)
     
+    def get_current_audio_data(self) -> Optional[np.ndarray]:
+        """Get current audio data for real-time visualization.
+        
+        Returns:
+            Current audio data array or None if not available
+        """
+        try:
+            # Get the most recent audio chunk
+            recent_chunk = self.buffer.get_latest_chunk(0.1)  # Last 100ms
+            if recent_chunk and recent_chunk.data is not None:
+                return recent_chunk.data
+            return None
+        except Exception:
+            return None
+    
     def get_overlapping_chunks(self, chunk_duration: float) -> List[AudioChunk]:
         """Get overlapping audio chunks from buffer.
         
@@ -264,3 +280,30 @@ class AudioProcessor:
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Context manager exit."""
         self.stop_processing()
+    
+    async def initialize(self) -> bool:
+        """Initialize the audio processor."""
+        try:
+            # Audio processor doesn't need async initialization
+            # Just validate that components are ready
+            return True
+        except Exception as e:
+            print(f"Failed to initialize audio processor: {e}")
+            return False
+    
+    async def health_check(self) -> bool:
+        """Perform health check on audio processor."""
+        try:
+            # Check if components are available
+            if not self.capture or not self.buffer or not self.vad:
+                return False
+            
+            # Check if processing is working
+            if self._is_processing:
+                # Check if processing thread is alive
+                if not self._processing_thread or not self._processing_thread.is_alive():
+                    return False
+            
+            return True
+        except Exception:
+            return False

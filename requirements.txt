@@ -1,3 +1,14 @@
+# DEPRECATED: This file is deprecated in favor of pyproject.toml
+# 
+# This requirements.txt file has been replaced by pyproject.toml as part of the migration to uv.
+# Please use the following commands instead:
+#   - To install dependencies: uv sync
+#   - To add new dependencies: uv add <package>
+#   - To install development dependencies: uv sync --dev
+#
+# This file is kept temporarily for rollback purposes and will be removed in a future version.
+# All dependency management should now be done through pyproject.toml
+#
 # Core dependencies for real-time offline interpretation system
 
 # Machine Learning and AI

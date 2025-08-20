@@ -7,6 +7,7 @@ from src.models.allocator import ResourceAllocator, AllocationRequest
 from src.models.data_models import ModelType, DeviceType
 
 
+@pytest.mark.unit
 class TestResourceAllocator:
     """Test cases for ResourceAllocator."""
     

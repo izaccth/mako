@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Installation Script for Real-time Offline Interpretation System
+# Installation Script for Mako
 # This script installs the system using uv for fast, reliable dependency management
 
 set -e  # Exit on any error
 
-echo "🚀 Installing Real-time Offline Interpretation System with uv"
+echo "🚀 Installing Mako with uv"
 echo "============================================================="
 
 # Colors for output
@@ -165,7 +165,7 @@ if [ -f "pyproject.toml" ]; then
     print_success "Package installed from source"
 else
     # Install from PyPI (if published)
-    uv add realtime-offline-interpretation
+    uv add mako
     print_success "Package installed from PyPI"
 fi
 
@@ -190,7 +190,7 @@ if [ "$INSTALL_TYPE" = "system" ]; then
     print_status "Creating system desktop entry..."
     sudo tee /usr/share/applications/interpretation.desktop > /dev/null <<EOF
 [Desktop Entry]
-Name=Real-time Interpretation
+Name=Mako
 Comment=Real-time offline Thai-English interpretation system
 Exec=$PYTHON_PATH -m src.main
 Icon=applications-multimedia
@@ -204,7 +204,7 @@ else
     mkdir -p ~/.local/share/applications
     tee ~/.local/share/applications/interpretation.desktop > /dev/null <<EOF
 [Desktop Entry]
-Name=Real-time Interpretation
+Name=Mako
 Comment=Real-time offline Thai-English interpretation system
 Exec=$PWD/$PYTHON_PATH -m src.main
 Icon=applications-multimedia
@@ -220,7 +220,7 @@ if [ "$INSTALL_TYPE" = "system" ]; then
     print_status "Creating systemd service..."
     sudo tee /etc/systemd/system/interpretation.service > /dev/null <<EOF
 [Unit]
-Description=Real-time Offline Interpretation System
+Description=Mako - Real-time Offline Interpretation System
 After=network.target sound.target graphical-session.target
 Wants=graphical-session.target
 

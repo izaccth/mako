@@ -10,6 +10,7 @@ from src.models.health import ModelHealthMonitor, HealthCheckConfig, SwitchingRu
 from src.models.data_models import ModelType, ModelHealth
 
 
+@pytest.mark.unit
 class TestModelHealthMonitor:
     """Test cases for ModelHealthMonitor."""
     

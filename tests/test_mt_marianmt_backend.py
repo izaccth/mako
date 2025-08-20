@@ -17,7 +17,9 @@ class TestMarianMTBackend:
     def backend(self):
         """Create MarianMT backend instance."""
         with patch('src.mt.marianmt_backend.TRANSFORMERS_AVAILABLE', True):
-            return MarianMTBackend()
+            with patch('src.mt.marianmt_backend.torch') as mock_torch:
+                mock_torch.cuda.is_available.return_value = True
+                return MarianMTBackend()
     
     @pytest.fixture
     def mock_model(self):

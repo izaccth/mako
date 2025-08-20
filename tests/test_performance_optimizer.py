@@ -14,6 +14,7 @@ from src.models.resource_monitor import ResourceMonitor, ResourceMetrics
 from src.models.data_models import ModelType, DeviceType
 
 
+@pytest.mark.unit
 class TestPerformanceOptimizer:
     """Test cases for PerformanceOptimizer."""
     

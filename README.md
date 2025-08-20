@@ -1,215 +1,138 @@
-# Real-time Offline Interpretation System
+# Mako
 
-A modular, pipeline-based system for real-time speech-to-text translation between Thai and English languages, running entirely offline on local hardware.
+A real-time offline interpretation system for Thai-English language pairs, running entirely on local hardware without requiring internet connectivity.
+
+## Quick Start
+
+Get Mako running in minutes:
+
+```bash
+# Clone the repository
+git clone https://github.com/izaccth/mako.git
+cd mako
+
+# Run automated setup (installs everything)
+./setup_dev_env.sh
+
+# Start the application
+uv run python -m src.main
+```
+
+## Documentation
+
+> **📋 Complete Documentation**: See **[docs/](docs/)** directory, **[Table of Contents](docs/TABLE_OF_CONTENTS.md)**, or **[Navigation Guide](docs/NAVIGATION.md)** for all documentation.
+
+### For Users
+- **[User Manual](docs/user/user-manual.md)** - Comprehensive usage guide
+- **[Troubleshooting](docs/user/troubleshooting.md)** - Common issues and solutions
+- **[Diagnostic Tools](docs/user/diagnostic-tools.md)** - System diagnostics and validation
+
+### For Deployment
+- **[Installation Guide](docs/deployment/installation.md)** - Complete setup instructions
+- **[Configuration Reference](docs/deployment/configuration.md)** - All configuration options
+- **[System Requirements](docs/deployment/system-requirements.md)** - Hardware and software requirements
+- **[GUI Platform Compatibility](docs/deployment/gui-platform-compatibility.md)** - Qt platform setup and troubleshooting
+- **[Production Checklist](docs/deployment/production-checklist.md)** - Production deployment guide
+
+### For Developers
+- **[Development Setup](docs/developer/setup.md)** - Development environment setup
+- **[Model Distribution Guide](docs/developer/model-distribution.md)** - Team model management
+- **[Deprecated Files](docs/developer/deprecated-files.md)** - Legacy file information
+
+### Configuration Examples
+- **[Development](docs/examples/development/)** - Development configurations
+- **[Production](docs/examples/production/)** - Production configurations  
+- **[Specialized](docs/examples/specialized/)** - Special use case configurations
 
 ## Features
 
 - **Real-time Processing**: Sub-2 second total processing latency
-- **Offline Operation**: No internet connectivity required
+- **Offline Operation**: No internet connectivity required after initial setup
+- **Bidirectional Translation**: Thai ↔ English support with automatic language detection
 - **Multiple Model Support**: Configurable ASR and MT backends with automatic fallback
 - **GPU Acceleration**: Optimized for CUDA-enabled hardware with CPU fallback
 - **Professional GUI**: Desktop application with comprehensive monitoring and controls
-- **Extensible Architecture**: Designed to scale to 4-5 language pairs
-
-## Supported Language Pairs
-
-- Thai → English
-- English → Thai
+- **Extensible Architecture**: Modular design supporting multiple language pairs
 
 ## System Requirements
 
-### Recommended Hardware
-- CPU: Intel i7 gen 10 or equivalent
-- RAM: 32GB (system uses up to 12GB)
-- GPU: NVIDIA RTX 3070 or equivalent (8GB VRAM)
-- Storage: 10GB free space for models
+### Minimum Requirements
+- **OS**: Ubuntu 24.04 LTS (recommended) or Ubuntu 22.04+
+- **CPU**: Intel i5 or AMD Ryzen 5 (4+ cores)
+- **RAM**: 8GB (system uses up to 6GB)
+- **Storage**: 10GB free space for models
+- **Audio**: Working microphone and speakers
+- **Display**: X11 or Wayland (GUI mode) or headless support
 
-### Software Requirements
-- Ubuntu 24.04 LTS (primary target)
-- Python 3.11+ (managed via uv)
-- uv package manager (recommended)
-- CUDA 11.8+ (for GPU acceleration)
+### Recommended Requirements
+- **OS**: Ubuntu 24.04 LTS
+- **CPU**: Intel i7 gen 10+ or AMD Ryzen 7 3700X+
+- **RAM**: 32GB (system uses up to 12GB)
+- **GPU**: NVIDIA RTX 3070 or equivalent (8GB+ VRAM)
+- **Storage**: 20GB+ SSD storage
+- **Audio**: High-quality USB microphone
+- **Display**: X11 with proper Qt6 libraries
 
-## Installation
+### Platform Compatibility
 
-### Prerequisites
-- Git
-- Ubuntu 24.04 LTS (recommended) or compatible Linux distribution
-- uv package manager (will be installed automatically)
+**Supported Display Systems:**
+- **X11**: Full GUI support with automatic platform detection
+- **Wayland**: Full GUI support with fallback to XWayland
+- **Headless**: Command-line interface for servers and containers
+- **Remote**: SSH with X11 forwarding, VNC, remote desktop
 
-### Quick Setup with uv (Recommended)
+**GUI Dependencies:**
+- Qt6 platform libraries (automatically detected and installed)
+- XCB libraries for X11 support
+- Wayland libraries for Wayland support
+- Automatic fallback to headless mode if GUI unavailable
 
-For automated setup using modern Python tooling, use the provided setup script:
+## Basic Usage
+
+1. **Launch Mako**
+   ```bash
+   uv run python -m src.main
+   ```
+
+2. **Select Language Direction**
+   - Click the **Thai ↔ English** toggle
+   - Thai→English: Speak Thai, get English text
+   - English→Thai: Speak English, get Thai text
+
+3. **Start Speaking**
+   - Click **"Start Speaking"** or use push-to-talk (Spacebar)
+   - Speak clearly at normal pace
+   - View results in real-time
+
+## Troubleshooting
+
+### GUI Won't Start?
+
 ```bash
-# Clone the repository
-git clone https://github.com/interpretation-team/realtime-offline-interpretation.git
-cd realtime-offline-interpretation
+# Run platform diagnostics
+uv run python -m src.main --gui-diagnostics
 
-# Run automated setup script with uv
-./setup_dev_env.sh
+# Try headless mode
+uv run python -m src.main --headless
+
+# Install missing Qt dependencies (Ubuntu/Debian)
+sudo apt-get install python3-pyqt6 libxcb-cursor0-dev
 ```
 
-This script will:
-- Install uv package manager
-- Install Python 3.11
-- Create virtual environment
-- Install all dependencies
-- Set up system dependencies
-- Run tests to verify installation
+### Common Issues
 
-### Manual Setup with uv
+- **"Qt platform plugin" errors**: Install Qt6 libraries and run diagnostics
+- **Audio not working**: Check microphone permissions and PulseAudio
+- **Models not downloading**: Check internet connection and disk space
+- **High memory usage**: Use CPU-only mode or smaller models
 
-1. **Clone the repository:**
-```bash
-git clone https://github.com/interpretation-team/realtime-offline-interpretation.git
-cd realtime-offline-interpretation
-```
+For detailed troubleshooting, see the [Troubleshooting Guide](docs/user/troubleshooting.md).
 
-2. **Install uv package manager:**
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-export PATH="$HOME/.cargo/bin:$PATH"
-```
+## Support
 
-3. **Install Python 3.11 and create virtual environment:**
-```bash
-# Install Python 3.11
-uv python install 3.11
-
-# Create virtual environment
-uv venv
-```
-
-4. **Install dependencies:**
-```bash
-# For CUDA-enabled systems
-uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-
-# For CPU-only systems
-uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-
-# Sync all dependencies
-uv sync
-```
-
-4. **Install system dependencies (Ubuntu/Debian):**
-```bash
-# Update package list
-sudo apt update
-
-# Audio system dependencies
-sudo apt install pulseaudio pulseaudio-utils alsa-utils
-
-# Development libraries for audio processing
-sudo apt install portaudio19-dev python3-pyaudio
-
-# GUI framework dependencies
-sudo apt install python3-pyqt6 python3-pyqt6.qtmultimedia
-
-# Optional: CUDA toolkit for GPU acceleration
-# Follow NVIDIA's official installation guide for your system
-```
-
-5. **Verify installation:**
-```bash
-# Run test suite
-uv run pytest tests/ -v
-
-# Test application startup
-uv run python -m src.main --help
-```
-
-### uv Environment Management
-
-**Running the application:**
-```bash
-uv run python -m src.main
-```
-
-**Running tests:**
-```bash
-uv run pytest
-```
-
-**Adding new dependencies:**
-```bash
-# Runtime dependency
-uv add <package-name>
-
-# Development dependency
-uv add --dev <package-name>
-```
-
-**Syncing dependencies:**
-```bash
-# Install/update all dependencies
-uv sync
-
-# Sync without dev dependencies (production)
-uv sync --no-dev
-```
-
-### Development Setup with uv
-
-Development dependencies are automatically managed through `pyproject.toml`:
-```bash
-# Sync all dependencies including dev tools
-uv sync
-
-# Run development tools
-uv run black src/ tests/        # Code formatting
-uv run flake8 src/ tests/       # Linting
-uv run mypy src/                # Type checking
-uv run pytest                   # Testing
-```
-
-For a complete development setup, see `QUICKSTART.md`.
-
-## Architecture
-
-The system follows a modular architecture with the following components:
-
-- **Audio Processing**: Handles microphone input, buffering, and preprocessing
-- **ASR Pipeline**: Speech recognition with PyThaiASR, Whisper backends
-- **MT Pipeline**: Translation with MarianMT, M2M-100, NLLB models
-- **Model Manager**: Intelligent model loading, caching, and switching
-- **Resource Monitor**: System performance monitoring and optimization
-- **GUI Controller**: Desktop interface with real-time feedback
-
-## Configuration
-
-The system uses a comprehensive configuration system with dataclass schemas. Configuration files are stored in `~/.config/interpretation/config.json`.
-
-Key configuration sections:
-- ASR settings (models, thresholds, timeouts)
-- MT settings (models, confidence levels)
-- Audio processing (sample rates, devices)
-- System resources (memory limits, GPU temperature)
-- GUI preferences (themes, display options)
-
-## Development
-
-### Project Structure
-```
-src/
-├── audio/          # Audio processing components
-├── asr/            # ASR pipeline and backends
-├── mt/             # MT pipeline and backends
-├── gui/            # Desktop GUI application
-└── config/         # Configuration management
-```
-
-### Running Tests
-```bash
-uv run pytest tests/ -v --cov=src
-```
-
-### Code Formatting
-```bash
-uv run black src/ tests/
-uv run flake8 src/ tests/
-uv run mypy src/
-```
+- **GitHub Issues**: Bug reports and feature requests
+- **Documentation**: Comprehensive guides and references in the `docs/` directory
+- **Community**: Discussions and user support
 
 ## License
 
@@ -218,12 +141,10 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ## Contributing
 
 1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests for new functionality
-5. Ensure all tests pass
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Make your changes with tests
+4. Ensure all tests pass (`uv run pytest`)
+5. Format code (`uv run black src/ tests/`)
 6. Submit a pull request
 
-## Support
-
-For issues and questions, please open an issue on the GitHub repository.
+For detailed development guidelines, see the [Development Setup Guide](docs/developer/setup.md).

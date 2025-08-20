@@ -96,18 +96,19 @@ uv python install 3.11
 print_status "Creating virtual environment using uv..."
 uv venv
 
-# Install PyTorch with CUDA support if available
-if command_exists nvidia-smi; then
-    print_status "Installing PyTorch with CUDA support using uv..."
-    uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-else
-    print_status "Installing PyTorch (CPU-only) using uv..."
-    uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-fi
-
-# Sync all dependencies using uv
+# Sync all dependencies using uv (PyTorch and all other dependencies are defined in pyproject.toml)
 print_status "Syncing all dependencies using uv..."
-uv sync
+if command_exists nvidia-smi; then
+    print_status "Installing dependencies with GPU support..."
+    # Install PyTorch with CUDA support first
+    uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+    uv sync
+else
+    print_status "Installing dependencies (CPU-only mode)..."
+    # Install PyTorch CPU version first
+    uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+    uv sync
+fi
 
 # Create necessary directories
 print_status "Creating necessary directories..."

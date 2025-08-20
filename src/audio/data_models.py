@@ -41,7 +41,8 @@ class ASRResult:
     
     def __post_init__(self):
         """Validate ASR result data."""
-        # Allow empty text for error cases (confidence will be 0.0)
+        if not self.text:
+            raise ValueError("Text cannot be empty")
         if not (0.0 <= self.confidence <= 1.0):
             raise ValueError("Confidence must be between 0.0 and 1.0")
         if self.processing_time_ms < 0:

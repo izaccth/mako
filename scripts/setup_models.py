@@ -2,7 +2,7 @@
 """
 Model Download and Setup Automation Script
 This script automates the download, validation, and setup of ML models
-for the Real-time Offline Interpretation System.
+for Mako.
 """
 
 import os
@@ -327,7 +327,7 @@ def get_default_models() -> List[ModelInfo]:
 
 def setup_wizard():
     """Interactive setup wizard for model configuration"""
-    print("🧙 Real-time Interpretation System - Model Setup Wizard")
+    print("🧙 Mako - Model Setup Wizard")
     print("=" * 60)
     print()
     

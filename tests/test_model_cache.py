@@ -10,6 +10,7 @@ from src.models.cache import ModelCache
 from src.models.data_models import ModelMetadata, ModelType, DeviceType
 
 
+@pytest.mark.unit
 class TestModelCache:
     """Test cases for ModelCache."""
     

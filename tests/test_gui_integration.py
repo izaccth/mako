@@ -15,7 +15,7 @@ from PyQt6.QtTest import QTest
 
 from src.gui.app import InterpretationApp
 from src.gui.main_window import MainWindow
-from src.config.schemas import ApplicationConfig, GUIConfig
+from src.config.schemas import ApplicationConfig, GuiConfig
 from src.audio.data_models import ASRResult, TranslationResult
 
 
@@ -33,7 +33,7 @@ def qapp():
 def config():
     """Create test configuration."""
     return ApplicationConfig(
-        gui=GUIConfig(
+        gui=GuiConfig(
             window_width=800,
             window_height=600,
             theme="light",
@@ -305,7 +305,7 @@ class TestGUIWorkflow:
     def test_theme_and_styling(self, qapp):
         """Test theme application and styling."""
         # Test light theme
-        light_config = ApplicationConfig(gui=GUIConfig(theme="light"))
+        light_config = ApplicationConfig(gui=GuiConfig(theme="light"))
         app = InterpretationApp(light_config)
         app.setup_application()
         main_window = app.create_main_window()
@@ -318,7 +318,7 @@ class TestGUIWorkflow:
             main_window.close()
         
         # Test dark theme
-        dark_config = ApplicationConfig(gui=GUIConfig(theme="dark"))
+        dark_config = ApplicationConfig(gui=GuiConfig(theme="dark"))
         app = InterpretationApp(dark_config)
         app.setup_application()
         main_window = app.create_main_window()

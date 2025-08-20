@@ -1,689 +1,1078 @@
 #!/usr/bin/env python3
-"""Production deployment validation script for real-time interpretation system."""
+"""
+Production Deployment Validation Script for Mako
 
-import os
-import sys
-import subprocess
+This script validates that the production deployment package is working correctly
+on a clean Ubuntu 24.04 system. It tests installation, configuration, model loading,
+and basic functionality.
+"""
+
+import argparse
 import json
-import time
 import logging
-from pathlib import Path
-from typing import Dict, List, Tuple, Optional, Any
-from dataclasses import dataclass, field
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import time
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler('deployment_validation.log')
+    ]
+)
+logger = logging.getLogger(__name__)
 
-@dataclass
-class ValidationResult:
-    """Result of a validation check."""
-    name: str
-    passed: bool
-    message: str
-    details: Dict[str, Any] = field(default_factory=dict)
-    execution_time_ms: float = 0.0
-
-
-@dataclass
-class DeploymentReport:
-    """Complete deployment validation report."""
-    timestamp: datetime
-    system_info: Dict[str, Any]
-    validation_results: List[ValidationResult]
-    overall_success: bool
-    total_execution_time_ms: float
-    recommendations: List[str] = field(default_factory=list)
-
+class ValidationError(Exception):
+    """Custom exception for validation errors"""
+    pass
 
 class ProductionValidator:
-    """Validates production deployment of the interpretation system."""
+    """Validates production deployment of Mako"""
     
-    def __init__(self, verbose: bool = False):
-        """Initialize the validator."""
-        self.verbose = verbose
-        self.logger = self._setup_logging()
-        self.validation_results: List[ValidationResult] = []
-        self.start_time = time.time()
+    def __init__(self, wheel_path: Optional[str] = None, gpu_enabled: bool = False):
+        self.wheel_path = wheel_path
+        self.gpu_enabled = gpu_enabled
+        self.test_results = []
+        self.temp_dir = None
+        self.install_dir = None
         
-    def _setup_logging(self) -> logging.Logger:
-        """Setup logging configuration."""
-        logging.basicConfig(
-            level=logging.INFO if self.verbose else logging.WARNING,
-            format='%(asctime)s - %(levelname)s - %(message)s'
-        )
-        return logging.getLogger(__name__)
-    
-    def validate_deployment(self) -> DeploymentReport:
-        """Run complete deployment validation."""
-        self.logger.info("Starting production deployment validation...")
-        
-        # Collect system information
-        system_info = self._collect_system_info()
-        
-        # Run all validation checks
-        self._validate_system_requirements()
-        self._validate_python_environment()
-        self._validate_dependencies()
-        self._validate_project_structure()
-        self._validate_configuration()
-        self._validate_model_setup()
-        self._validate_audio_system()
-        self._validate_gpu_setup()
-        self._validate_performance_requirements()
-        self._validate_security_settings()
-        
-        # Generate report
-        total_time = (time.time() - self.start_time) * 1000
-        overall_success = all(result.passed for result in self.validation_results)
-        
-        report = DeploymentReport(
-            timestamp=datetime.now(),
-            system_info=system_info,
-            validation_results=self.validation_results,
-            overall_success=overall_success,
-            total_execution_time_ms=total_time,
-            recommendations=self._generate_recommendations()
-        )
-        
-        return report    
-
-    def _collect_system_info(self) -> Dict[str, Any]:
-        """Collect system information."""
+    def run_command(self, command: str, check: bool = True, timeout: int = 300) -> Tuple[int, str, str]:
+        """Run a shell command and return exit code, stdout, stderr"""
         try:
-            import platform
-            import psutil
+            logger.info(f"Running command: {command}")
+            result = subprocess.run(
+                command,
+                shell=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False
+            )
             
-            info = {
-                "os": platform.system(),
-                "os_version": platform.version(),
-                "architecture": platform.architecture()[0],
-                "python_version": platform.python_version(),
-                "cpu_count": psutil.cpu_count(),
-                "memory_total_gb": psutil.virtual_memory().total / (1024**3),
-                "disk_free_gb": psutil.disk_usage('/').free / (1024**3),
-                "hostname": platform.node()
-            }
-            
-            # Try to get GPU info
-            try:
-                result = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader,nounits'], 
-                                      capture_output=True, text=True, timeout=10)
-                if result.returncode == 0:
-                    gpu_lines = result.stdout.strip().split('\n')
-                    info["gpu_info"] = [line.strip() for line in gpu_lines if line.strip()]
-                else:
-                    info["gpu_info"] = ["No NVIDIA GPU detected"]
-            except (subprocess.TimeoutExpired, FileNotFoundError):
-                info["gpu_info"] = ["GPU detection failed"]
-            
-            return info
-            
-        except Exception as e:
-            self.logger.error(f"Failed to collect system info: {e}")
-            return {"error": str(e)}
-    
-    def _validate_system_requirements(self) -> None:
-        """Validate system requirements."""
-        start_time = time.time()
-        
-        try:
-            import platform
-            import psutil
-            
-            # Check OS
-            os_name = platform.system()
-            if os_name != "Linux":
-                self._add_result("system_os", False, f"Unsupported OS: {os_name}. Ubuntu 24.04 recommended.")
-            else:
-                # Try to get Ubuntu version
-                try:
-                    with open('/etc/os-release', 'r') as f:
-                        os_info = f.read()
-                    if "Ubuntu" in os_info and "24.04" in os_info:
-                        self._add_result("system_os", True, "Ubuntu 24.04 detected")
-                    else:
-                        self._add_result("system_os", True, f"Linux detected: {os_info.split('PRETTY_NAME=')[1].split('\\n')[0] if 'PRETTY_NAME=' in os_info else 'Unknown'}")
-                except:
-                    self._add_result("system_os", True, "Linux detected")
-            
-            # Check memory
-            memory_gb = psutil.virtual_memory().total / (1024**3)
-            if memory_gb < 16:
-                self._add_result("system_memory", False, f"Insufficient memory: {memory_gb:.1f}GB. 32GB recommended.")
-            elif memory_gb < 32:
-                self._add_result("system_memory", True, f"Adequate memory: {memory_gb:.1f}GB. 32GB recommended for optimal performance.")
-            else:
-                self._add_result("system_memory", True, f"Excellent memory: {memory_gb:.1f}GB")
-            
-            # Check CPU
-            cpu_count = psutil.cpu_count()
-            if cpu_count < 4:
-                self._add_result("system_cpu", False, f"Insufficient CPU cores: {cpu_count}. 8+ cores recommended.")
-            elif cpu_count < 8:
-                self._add_result("system_cpu", True, f"Adequate CPU cores: {cpu_count}. 8+ cores recommended for optimal performance.")
-            else:
-                self._add_result("system_cpu", True, f"Excellent CPU cores: {cpu_count}")
-            
-            # Check disk space
-            disk_free_gb = psutil.disk_usage('/').free / (1024**3)
-            if disk_free_gb < 10:
-                self._add_result("system_disk", False, f"Insufficient disk space: {disk_free_gb:.1f}GB. 20GB+ recommended.")
-            elif disk_free_gb < 20:
-                self._add_result("system_disk", True, f"Adequate disk space: {disk_free_gb:.1f}GB. 20GB+ recommended.")
-            else:
-                self._add_result("system_disk", True, f"Excellent disk space: {disk_free_gb:.1f}GB")
+            if check and result.returncode != 0:
+                logger.error(f"Command failed: {command}")
+                logger.error(f"Exit code: {result.returncode}")
+                logger.error(f"Stderr: {result.stderr}")
+                raise ValidationError(f"Command failed: {command}")
                 
+            return result.returncode, result.stdout, result.stderr
+            
+        except subprocess.TimeoutExpired:
+            logger.error(f"Command timed out: {command}")
+            raise ValidationError(f"Command timed out: {command}")
         except Exception as e:
-            self._add_result("system_requirements", False, f"System validation failed: {e}")
-        
-        self._update_execution_time("system_requirements", start_time)
+            logger.error(f"Error running command: {command} - {e}")
+            raise ValidationError(f"Error running command: {command} - {e}")
     
-    def _validate_python_environment(self) -> None:
-        """Validate Python environment."""
-        start_time = time.time()
+    def add_test_result(self, test_name: str, passed: bool, message: str = "", duration: float = 0.0):
+        """Add a test result to the results list"""
+        result = {
+            'test_name': test_name,
+            'passed': passed,
+            'message': message,
+            'duration': duration,
+            'timestamp': datetime.now().isoformat()
+        }
+        self.test_results.append(result)
+        
+        status = "PASS" if passed else "FAIL"
+        logger.info(f"[{status}] {test_name}: {message}")
+    
+    def validate_system_requirements(self) -> bool:
+        """Validate system requirements"""
+        logger.info("=== Validating System Requirements ===")
         
         try:
-            import sys
+            # Check OS version
+            start_time = time.time()
+            if not platform.system() == "Linux":
+                self.add_test_result(
+                    "OS Check", False, 
+                    f"Expected Linux, got {platform.system()}", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Check Ubuntu version
+            try:
+                with open('/etc/os-release', 'r') as f:
+                    os_info = f.read()
+                    if "Ubuntu" not in os_info:
+                        self.add_test_result(
+                            "Ubuntu Check", False, 
+                            "Not running on Ubuntu", 
+                            time.time() - start_time
+                        )
+                        return False
+                    
+                    if "24.04" in os_info:
+                        ubuntu_version = "24.04 (recommended)"
+                    elif "22.04" in os_info:
+                        ubuntu_version = "22.04 (supported)"
+                    else:
+                        ubuntu_version = "Unknown version"
+                        
+            except FileNotFoundError:
+                ubuntu_version = "Unknown"
+            
+            self.add_test_result(
+                "OS Check", True, 
+                f"Linux Ubuntu {ubuntu_version}", 
+                time.time() - start_time
+            )
             
             # Check Python version
-            version = sys.version_info
-            if version.major != 3 or version.minor < 11:
-                self._add_result("python_version", False, f"Python {version.major}.{version.minor} detected. Python 3.11+ required.")
-            else:
-                self._add_result("python_version", True, f"Python {version.major}.{version.minor}.{version.micro} detected")
+            start_time = time.time()
+            python_version = sys.version_info
+            if python_version < (3, 11):
+                self.add_test_result(
+                    "Python Version", False, 
+                    f"Python {python_version.major}.{python_version.minor} < 3.11", 
+                    time.time() - start_time
+                )
+                return False
             
-            # Check if uv is available
-            try:
-                result = subprocess.run(['uv', '--version'], capture_output=True, text=True, timeout=10)
-                if result.returncode == 0:
-                    uv_version = result.stdout.strip()
-                    self._add_result("uv_available", True, f"uv detected: {uv_version}")
-                else:
-                    self._add_result("uv_available", False, "uv not available. Install with: curl -LsSf https://astral.sh/uv/install.sh | sh")
-            except (subprocess.TimeoutExpired, FileNotFoundError):
-                self._add_result("uv_available", False, "uv not found. Install with: curl -LsSf https://astral.sh/uv/install.sh | sh")
+            self.add_test_result(
+                "Python Version", True, 
+                f"Python {python_version.major}.{python_version.minor}.{python_version.micro}", 
+                time.time() - start_time
+            )
             
-            # Check virtual environment
-            if hasattr(sys, 'real_prefix') or (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix):
-                self._add_result("virtual_env", True, "Virtual environment detected")
-            else:
-                self._add_result("virtual_env", False, "No virtual environment detected. Use 'uv venv' to create one.")
-                
-        except Exception as e:
-            self._add_result("python_environment", False, f"Python environment validation failed: {e}")
-        
-        self._update_execution_time("python_environment", start_time)
-    
-    def _validate_dependencies(self) -> None:
-        """Validate Python dependencies."""
-        start_time = time.time()
-        
-        required_packages = [
-            "torch", "transformers", "accelerate", "faster-whisper",
-            "PyQt6", "sounddevice", "librosa", "psutil", "GPUtil",
-            "numpy", "scipy"
-        ]
-        
-        missing_packages = []
-        installed_packages = []
-        
-        for package in required_packages:
+            # Check available memory
+            start_time = time.time()
             try:
-                __import__(package.replace("-", "_"))
-                installed_packages.append(package)
-            except ImportError:
-                missing_packages.append(package)
-        
-        if missing_packages:
-            self._add_result("dependencies", False, 
-                           f"Missing packages: {', '.join(missing_packages)}. Install with: uv add {' '.join(missing_packages)}")
-        else:
-            self._add_result("dependencies", True, f"All required packages installed: {', '.join(installed_packages)}")
-        
-        self._update_execution_time("dependencies", start_time)
-    
-    def _validate_project_structure(self) -> None:
-        """Validate project structure."""
-        start_time = time.time()
-        
-        required_files = [
-            "pyproject.toml", "uv.lock", "README.md",
-            "src/__init__.py", "src/main.py", "src/app_orchestrator.py",
-            "src/asr/__init__.py", "src/mt/__init__.py", "src/audio/__init__.py",
-            "src/gui/__init__.py", "src/config/__init__.py", "src/models/__init__.py"
-        ]
-        
-        required_dirs = [
-            "src", "tests", "scripts", ".kiro/specs"
-        ]
-        
-        missing_files = []
-        missing_dirs = []
-        
-        for file_path in required_files:
-            if not Path(file_path).exists():
-                missing_files.append(file_path)
-        
-        for dir_path in required_dirs:
-            if not Path(dir_path).is_dir():
-                missing_dirs.append(dir_path)
-        
-        if missing_files or missing_dirs:
-            message = []
-            if missing_files:
-                message.append(f"Missing files: {', '.join(missing_files)}")
-            if missing_dirs:
-                message.append(f"Missing directories: {', '.join(missing_dirs)}")
-            self._add_result("project_structure", False, "; ".join(message))
-        else:
-            self._add_result("project_structure", True, "All required files and directories present")
-        
-        self._update_execution_time("project_structure", start_time)
-    
-    def _validate_configuration(self) -> None:
-        """Validate configuration files."""
-        start_time = time.time()
-        
-        try:
-            # Check pyproject.toml
-            if Path("pyproject.toml").exists():
-                with open("pyproject.toml", "r") as f:
-                    content = f.read()
-                    if "realtime-interpretation" in content and "dependencies" in content:
-                        self._add_result("pyproject_toml", True, "pyproject.toml is properly configured")
+                with open('/proc/meminfo', 'r') as f:
+                    meminfo = f.read()
+                    for line in meminfo.split('\n'):
+                        if line.startswith('MemTotal:'):
+                            mem_kb = int(line.split()[1])
+                            mem_gb = mem_kb / 1024 / 1024
+                            break
                     else:
-                        self._add_result("pyproject_toml", False, "pyproject.toml missing required configuration")
-            else:
-                self._add_result("pyproject_toml", False, "pyproject.toml not found")
-            
-            # Check uv.lock
-            if Path("uv.lock").exists():
-                self._add_result("uv_lock", True, "uv.lock file present")
-            else:
-                self._add_result("uv_lock", False, "uv.lock not found. Run 'uv sync' to generate.")
-            
-            # Check for configuration directory
-            if Path("src/config").is_dir():
-                config_files = list(Path("src/config").glob("*.py"))
-                if len(config_files) >= 3:  # Expect at least a few config files
-                    self._add_result("config_files", True, f"Configuration files present: {len(config_files)} files")
-                else:
-                    self._add_result("config_files", False, "Insufficient configuration files")
-            else:
-                self._add_result("config_files", False, "Configuration directory not found")
+                        mem_gb = 0
                 
-        except Exception as e:
-            self._add_result("configuration", False, f"Configuration validation failed: {e}")
-        
-        self._update_execution_time("configuration", start_time)
-    
-    def _add_result(self, name: str, passed: bool, message: str, details: Optional[Dict[str, Any]] = None) -> None:
-        """Add a validation result."""
-        result = ValidationResult(
-            name=name,
-            passed=passed,
-            message=message,
-            details=details or {}
-        )
-        self.validation_results.append(result)
-        
-        if self.verbose:
-            status = "PASS" if passed else "FAIL"
-            self.logger.info(f"[{status}] {name}: {message}")
-    
-    def _update_execution_time(self, name: str, start_time: float) -> None:
-        """Update execution time for the last result with matching name."""
-        execution_time = (time.time() - start_time) * 1000
-        for result in reversed(self.validation_results):
-            if result.name.startswith(name):
-                result.execution_time_ms = execution_time
-                break  
-  
-    def _validate_model_setup(self) -> None:
-        """Validate model setup and availability."""
-        start_time = time.time()
-        
-        try:
-            # Check if models directory exists
-            models_cache = Path.home() / ".cache" / "interpretation_models"
-            if models_cache.exists():
-                self._add_result("models_cache", True, f"Models cache directory exists: {models_cache}")
+                if mem_gb < 16:
+                    self.add_test_result(
+                        "Memory Check", False, 
+                        f"{mem_gb:.1f}GB < 16GB minimum", 
+                        time.time() - start_time
+                    )
+                    return False
                 
-                # Check for ASR models
-                asr_dir = models_cache / "asr"
-                if asr_dir.exists():
-                    asr_models = list(asr_dir.glob("*/"))
-                    if asr_models:
-                        self._add_result("asr_models", True, f"ASR models found: {len(asr_models)} models")
-                    else:
-                        self._add_result("asr_models", False, "No ASR models found. Run model setup script.")
-                else:
-                    self._add_result("asr_models", False, "ASR models directory not found")
+                self.add_test_result(
+                    "Memory Check", True, 
+                    f"{mem_gb:.1f}GB available", 
+                    time.time() - start_time
+                )
                 
-                # Check for MT models
-                mt_dir = models_cache / "mt"
-                if mt_dir.exists():
-                    mt_models = list(mt_dir.glob("*/"))
-                    if mt_models:
-                        self._add_result("mt_models", True, f"MT models found: {len(mt_models)} models")
-                    else:
-                        self._add_result("mt_models", False, "No MT models found. Run model setup script.")
-                else:
-                    self._add_result("mt_models", False, "MT models directory not found")
-            else:
-                self._add_result("models_cache", False, "Models cache directory not found. Run 'python scripts/setup_models.py'")
-            
-            # Test model loading (basic import test)
-            try:
-                from transformers import AutoTokenizer
-                self._add_result("transformers_import", True, "Transformers library can be imported")
-            except ImportError as e:
-                self._add_result("transformers_import", False, f"Cannot import transformers: {e}")
-                
-        except Exception as e:
-            self._add_result("model_setup", False, f"Model setup validation failed: {e}")
-        
-        self._update_execution_time("model_setup", start_time)
-    
-    def _validate_audio_system(self) -> None:
-        """Validate audio system setup."""
-        start_time = time.time()
-        
-        try:
-            # Check PortAudio
-            try:
-                import sounddevice as sd
-                devices = sd.query_devices()
-                input_devices = [d for d in devices if d['max_input_channels'] > 0]
-                
-                if input_devices:
-                    self._add_result("audio_input", True, f"Audio input devices available: {len(input_devices)}")
-                else:
-                    self._add_result("audio_input", False, "No audio input devices found")
-                    
-                # Test default device
-                try:
-                    default_device = sd.query_devices(kind='input')
-                    self._add_result("audio_default", True, f"Default input device: {default_device['name']}")
-                except Exception as e:
-                    self._add_result("audio_default", False, f"No default input device: {e}")
-                    
-            except ImportError:
-                self._add_result("sounddevice", False, "sounddevice not available. Install with: uv add sounddevice")
-            
-            # Check ALSA/PulseAudio
-            try:
-                result = subprocess.run(['pulseaudio', '--check'], capture_output=True, timeout=5)
-                if result.returncode == 0:
-                    self._add_result("pulseaudio", True, "PulseAudio is running")
-                else:
-                    self._add_result("pulseaudio", False, "PulseAudio not running")
-            except (subprocess.TimeoutExpired, FileNotFoundError):
-                self._add_result("pulseaudio", False, "PulseAudio not found")
-                
-        except Exception as e:
-            self._add_result("audio_system", False, f"Audio system validation failed: {e}")
-        
-        self._update_execution_time("audio_system", start_time)
-    
-    def _validate_gpu_setup(self) -> None:
-        """Validate GPU setup for acceleration."""
-        start_time = time.time()
-        
-        try:
-            # Check NVIDIA driver
-            try:
-                result = subprocess.run(['nvidia-smi'], capture_output=True, text=True, timeout=10)
-                if result.returncode == 0:
-                    self._add_result("nvidia_driver", True, "NVIDIA driver installed and working")
-                    
-                    # Parse GPU info
-                    lines = result.stdout.split('\n')
-                    gpu_lines = [line for line in lines if 'MiB' in line and 'GPU' not in line]
-                    if gpu_lines:
-                        self._add_result("gpu_memory", True, f"GPU memory info available: {len(gpu_lines)} GPU(s)")
-                else:
-                    self._add_result("nvidia_driver", False, "nvidia-smi failed")
-            except (subprocess.TimeoutExpired, FileNotFoundError):
-                self._add_result("nvidia_driver", False, "NVIDIA driver not found")
-            
-            # Check CUDA
-            try:
-                import torch
-                if torch.cuda.is_available():
-                    cuda_version = torch.version.cuda
-                    gpu_count = torch.cuda.device_count()
-                    gpu_name = torch.cuda.get_device_name(0) if gpu_count > 0 else "Unknown"
-                    
-                    self._add_result("cuda_pytorch", True, 
-                                   f"CUDA available: v{cuda_version}, {gpu_count} GPU(s), Primary: {gpu_name}")
-                else:
-                    self._add_result("cuda_pytorch", False, "CUDA not available in PyTorch")
-            except ImportError:
-                self._add_result("cuda_pytorch", False, "PyTorch not available")
-                
-        except Exception as e:
-            self._add_result("gpu_setup", False, f"GPU setup validation failed: {e}")
-        
-        self._update_execution_time("gpu_setup", start_time)
-    
-    def _validate_performance_requirements(self) -> None:
-        """Validate performance requirements."""
-        start_time = time.time()
-        
-        try:
-            # Test basic import performance
-            import_start = time.time()
-            try:
-                import torch
-                import transformers
-                import sounddevice
-                import_time = (time.time() - import_start) * 1000
-                
-                if import_time < 5000:  # Less than 5 seconds
-                    self._add_result("import_performance", True, f"Fast imports: {import_time:.0f}ms")
-                else:
-                    self._add_result("import_performance", False, f"Slow imports: {import_time:.0f}ms")
-            except ImportError as e:
-                self._add_result("import_performance", False, f"Import failed: {e}")
-            
-            # Test memory allocation
-            try:
-                import psutil
-                process = psutil.Process()
-                memory_before = process.memory_info().rss / 1024 / 1024  # MB
-                
-                # Allocate some memory
-                test_data = [0] * 1000000  # 1M integers
-                memory_after = process.memory_info().rss / 1024 / 1024  # MB
-                memory_used = memory_after - memory_before
-                
-                del test_data  # Clean up
-                
-                if memory_used < 100:  # Less than 100MB for test allocation
-                    self._add_result("memory_allocation", True, f"Memory allocation efficient: {memory_used:.1f}MB")
-                else:
-                    self._add_result("memory_allocation", False, f"Memory allocation inefficient: {memory_used:.1f}MB")
-                    
             except Exception as e:
-                self._add_result("memory_allocation", False, f"Memory test failed: {e}")
+                self.add_test_result(
+                    "Memory Check", False, 
+                    f"Could not check memory: {e}", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Check disk space
+            start_time = time.time()
+            try:
+                import shutil
+                total, used, free = shutil.disk_usage('/')
+                free_gb = free / (1024**3)
                 
+                if free_gb < 50:
+                    self.add_test_result(
+                        "Disk Space", False, 
+                        f"{free_gb:.1f}GB < 50GB minimum", 
+                        time.time() - start_time
+                    )
+                    return False
+                
+                self.add_test_result(
+                    "Disk Space", True, 
+                    f"{free_gb:.1f}GB available", 
+                    time.time() - start_time
+                )
+                
+            except Exception as e:
+                self.add_test_result(
+                    "Disk Space", False, 
+                    f"Could not check disk space: {e}", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Check GPU if enabled
+            if self.gpu_enabled:
+                start_time = time.time()
+                exit_code, stdout, stderr = self.run_command("nvidia-smi", check=False)
+                
+                if exit_code == 0:
+                    # Extract GPU info
+                    gpu_info = "GPU detected"
+                    for line in stdout.split('\n'):
+                        if 'RTX' in line or 'GTX' in line or 'Tesla' in line:
+                            gpu_info = line.strip()
+                            break
+                    
+                    self.add_test_result(
+                        "GPU Check", True, 
+                        gpu_info, 
+                        time.time() - start_time
+                    )
+                else:
+                    self.add_test_result(
+                        "GPU Check", False, 
+                        "nvidia-smi not available or no GPU detected", 
+                        time.time() - start_time
+                    )
+                    return False
+            
+            return True
+            
         except Exception as e:
-            self._add_result("performance_requirements", False, f"Performance validation failed: {e}")
-        
-        self._update_execution_time("performance_requirements", start_time)
+            logger.error(f"System requirements validation failed: {e}")
+            return False
     
-    def _validate_security_settings(self) -> None:
-        """Validate security settings."""
+    def validate_system_dependencies(self) -> bool:
+        """Validate system dependencies are installed"""
+        logger.info("=== Validating System Dependencies ===")
+        
+        dependencies = [
+            ("pulseaudio", "pulseaudio --version"),
+            ("alsa-utils", "aplay --version"),
+            ("portaudio", "pkg-config --exists portaudio-2.0"),
+            ("build-essential", "gcc --version"),
+            ("curl", "curl --version"),
+        ]
+        
+        all_passed = True
+        
+        for dep_name, check_command in dependencies:
+            start_time = time.time()
+            exit_code, stdout, stderr = self.run_command(check_command, check=False)
+            
+            if exit_code == 0:
+                version_info = stdout.split('\n')[0] if stdout else "installed"
+                self.add_test_result(
+                    f"Dependency: {dep_name}", True, 
+                    version_info, 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    f"Dependency: {dep_name}", False, 
+                    f"Not installed or not working", 
+                    time.time() - start_time
+                )
+                all_passed = False
+        
+        # Check PyQt6
         start_time = time.time()
+        try:
+            import PyQt6.QtWidgets
+            self.add_test_result(
+                "Dependency: PyQt6", True, 
+                "PyQt6 available", 
+                time.time() - start_time
+            )
+        except ImportError:
+            self.add_test_result(
+                "Dependency: PyQt6", False, 
+                "PyQt6 not available", 
+                time.time() - start_time
+            )
+            all_passed = False
+        
+        return all_passed
+    
+    def validate_uv_installation(self) -> bool:
+        """Validate uv package manager installation"""
+        logger.info("=== Validating uv Installation ===")
+        
+        start_time = time.time()
+        exit_code, stdout, stderr = self.run_command("uv --version", check=False)
+        
+        if exit_code == 0:
+            version = stdout.strip()
+            self.add_test_result(
+                "uv Installation", True, 
+                f"uv {version}", 
+                time.time() - start_time
+            )
+            
+            # Test uv functionality
+            start_time = time.time()
+            exit_code, stdout, stderr = self.run_command("uv python list", check=False)
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "uv Functionality", True, 
+                    "uv python command working", 
+                    time.time() - start_time
+                )
+                return True
+            else:
+                self.add_test_result(
+                    "uv Functionality", False, 
+                    "uv python command failed", 
+                    time.time() - start_time
+                )
+                return False
+        else:
+            self.add_test_result(
+                "uv Installation", False, 
+                "uv not installed or not working", 
+                time.time() - start_time
+            )
+            return False
+    
+    def validate_package_installation(self) -> bool:
+        """Validate Mako package installation"""
+        logger.info("=== Validating Package Installation ===")
+        
+        # Create temporary installation directory
+        self.temp_dir = tempfile.mkdtemp(prefix="mako_test_")
+        self.install_dir = os.path.join(self.temp_dir, "mako_install")
+        os.makedirs(self.install_dir)
+        
+        logger.info(f"Using temporary directory: {self.temp_dir}")
         
         try:
-            # Check file permissions
-            sensitive_files = ["pyproject.toml", "uv.lock"]
-            for file_path in sensitive_files:
-                if Path(file_path).exists():
-                    stat = Path(file_path).stat()
-                    # Check if file is readable by others
-                    if stat.st_mode & 0o044:  # Others can read
-                        self._add_result(f"permissions_{file_path}", True, f"{file_path} has appropriate permissions")
-                    else:
-                        self._add_result(f"permissions_{file_path}", False, f"{file_path} has restrictive permissions")
+            # Create virtual environment and install packages using uv
+            start_time = time.time()
             
-            # Check for sensitive data in config
-            config_files = list(Path("src/config").glob("*.py")) if Path("src/config").exists() else []
-            sensitive_patterns = ["password", "secret", "key", "token"]
+            # Create a minimal pyproject.toml for the test environment
+            test_pyproject = os.path.join(self.install_dir, "pyproject.toml")
+            with open(test_pyproject, 'w') as f:
+                f.write("""[project]
+name = "mako-test"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "PyYAML>=6.0",
+    "sounddevice>=0.4.6",
+    "librosa>=0.10.0",
+    "PyQt6>=6.5.0",
+]
+""")
             
-            found_sensitive = False
-            for config_file in config_files:
-                try:
-                    with open(config_file, 'r') as f:
-                        content = f.read().lower()
-                        for pattern in sensitive_patterns:
-                            if pattern in content and "=" in content:
-                                found_sensitive = True
-                                break
-                except:
-                    continue
+            # Initialize uv project
+            exit_code, stdout, stderr = self.run_command(
+                f"cd {self.install_dir} && uv init --no-readme --python 3.11"
+            )
             
-            if found_sensitive:
-                self._add_result("sensitive_data", False, "Potential sensitive data found in config files")
+            if exit_code != 0:
+                self.add_test_result(
+                    "Virtual Environment", False, 
+                    "Failed to initialize uv project", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Install PyTorch using uv
+            if self.gpu_enabled:
+                torch_command = f"cd {self.install_dir} && uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118"
             else:
-                self._add_result("sensitive_data", True, "No obvious sensitive data in config files")
+                torch_command = f"cd {self.install_dir} && uv add torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu"
+            
+            exit_code, stdout, stderr = self.run_command(torch_command, timeout=600)
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "PyTorch Installation", True, 
+                    f"PyTorch installed ({'GPU' if self.gpu_enabled else 'CPU'} version)", 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    "PyTorch Installation", False, 
+                    "Failed to install PyTorch", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Install Mako package using uv
+            start_time = time.time()
+            if self.wheel_path and os.path.exists(self.wheel_path):
+                install_command = f"cd {self.install_dir} && uv add {os.path.abspath(self.wheel_path)}"
+                package_source = f"wheel: {self.wheel_path}"
+            else:
+                # Install from current directory if available
+                if os.path.exists("pyproject.toml"):
+                    install_command = f"cd {self.install_dir} && uv add {os.getcwd()}"
+                    package_source = "source directory"
+                else:
+                    # Try to install from PyPI (if published)
+                    install_command = f"cd {self.install_dir} && uv add mako"
+                    package_source = "PyPI"
+            
+            exit_code, stdout, stderr = self.run_command(install_command, timeout=600)
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "Mako Installation", True, 
+                    f"Mako installed from {package_source}", 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    "Mako Installation", False, 
+                    f"Failed to install Mako from {package_source}", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Set up Python path for uv run
+            venv_python = f"cd {self.install_dir} && uv run python"
+            
+            # Test basic imports
+            start_time = time.time()
+            test_imports = [
+                "import torch; print(f'PyTorch: {torch.__version__}')",
+                "import transformers; print(f'Transformers: {transformers.__version__}')",
+                "import PyQt6.QtWidgets; print('PyQt6: OK')",
+                "import sounddevice; print('SoundDevice: OK')",
+                "import librosa; print('Librosa: OK')",
+            ]
+            
+            for import_test in test_imports:
+                exit_code, stdout, stderr = self.run_command(
+                    f"{venv_python} -c \"{import_test}\"", 
+                    check=False
+                )
+                
+                if exit_code != 0:
+                    self.add_test_result(
+                        "Package Imports", False, 
+                        f"Import failed: {import_test}", 
+                        time.time() - start_time
+                    )
+                    return False
+            
+            self.add_test_result(
+                "Package Imports", True, 
+                "All required packages imported successfully", 
+                time.time() - start_time
+            )
+            
+            # Test Mako module import
+            start_time = time.time()
+            exit_code, stdout, stderr = self.run_command(
+                f"cd {os.getcwd()} && {venv_python} -c \"import src.main; print('Mako module import: OK')\"", 
+                check=False
+            )
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "Mako Module Import", True, 
+                    "Mako module imported successfully", 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    "Mako Module Import", False, 
+                    f"Failed to import Mako module: {stderr}", 
+                    time.time() - start_time
+                )
+                return False
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"Package installation validation failed: {e}")
+            return False
+    
+    def validate_configuration(self) -> bool:
+        """Validate configuration system"""
+        logger.info("=== Validating Configuration ===")
+        
+        try:
+            venv_python = f"cd {self.install_dir} && uv run python"
+            
+            # Test configuration loading
+            start_time = time.time()
+            config_test = """
+import sys
+sys.path.insert(0, '.')
+from src.config.manager import ConfigurationManager
+
+try:
+    config_manager = ConfigurationManager()
+    print('Configuration manager created successfully')
+    
+    # Test basic configuration access
+    config = config_manager.get_config()
+    print(f'Configuration loaded with {len(config.__dict__)} sections')
+    
+    # Test configuration validation
+    config_manager.validate_config()
+    print('Configuration validation passed')
+    
+except Exception as e:
+    print(f'Configuration test failed: {e}')
+    sys.exit(1)
+"""
+            
+            # Write test script
+            test_script = os.path.join(self.temp_dir, "config_test.py")
+            with open(test_script, 'w') as f:
+                f.write(config_test)
+            
+            exit_code, stdout, stderr = self.run_command(
+                f"cd {os.getcwd()} && {venv_python} {test_script}", 
+                check=False
+            )
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "Configuration System", True, 
+                    "Configuration system working", 
+                    time.time() - start_time
+                )
+                return True
+            else:
+                self.add_test_result(
+                    "Configuration System", False, 
+                    f"Configuration system failed: {stderr}", 
+                    time.time() - start_time
+                )
+                return False
                 
         except Exception as e:
-            self._add_result("security_settings", False, f"Security validation failed: {e}")
-        
-        self._update_execution_time("security_settings", start_time)
+            logger.error(f"Configuration validation failed: {e}")
+            return False
     
-    def _generate_recommendations(self) -> List[str]:
-        """Generate recommendations based on validation results."""
-        recommendations = []
+    def validate_audio_system(self) -> bool:
+        """Validate audio system functionality"""
+        logger.info("=== Validating Audio System ===")
         
-        failed_results = [r for r in self.validation_results if not r.passed]
-        
-        if failed_results:
-            recommendations.append("Address the following failed validations:")
-            for result in failed_results:
-                recommendations.append(f"  - {result.name}: {result.message}")
-        
-        # Add general recommendations
-        recommendations.extend([
-            "",
-            "General recommendations for production deployment:",
-            "1. Ensure all system requirements are met (32GB RAM, 8+ CPU cores, 20GB+ disk)",
-            "2. Install and configure NVIDIA drivers for GPU acceleration",
-            "3. Run model setup script to download required models",
-            "4. Test audio input/output devices before deployment",
-            "5. Configure monitoring and logging for production use",
-            "6. Set up backup and recovery procedures",
-            "7. Implement proper security measures and access controls",
-            "8. Test the complete system with real audio input",
-            "9. Monitor resource usage during operation",
-            "10. Keep dependencies updated and secure"
-        ])
-        
-        return recommendations
+        try:
+            # Check audio devices
+            start_time = time.time()
+            exit_code, stdout, stderr = self.run_command("aplay -l", check=False)
+            
+            if exit_code == 0 and "card" in stdout:
+                device_count = stdout.count("card")
+                self.add_test_result(
+                    "Audio Devices", True, 
+                    f"{device_count} audio device(s) detected", 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    "Audio Devices", False, 
+                    "No audio devices detected", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Check PulseAudio
+            start_time = time.time()
+            exit_code, stdout, stderr = self.run_command("pulseaudio --check", check=False)
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "PulseAudio", True, 
+                    "PulseAudio running", 
+                    time.time() - start_time
+                )
+            else:
+                # Try to start PulseAudio
+                self.run_command("pulseaudio --start", check=False)
+                time.sleep(2)
+                
+                exit_code, stdout, stderr = self.run_command("pulseaudio --check", check=False)
+                if exit_code == 0:
+                    self.add_test_result(
+                        "PulseAudio", True, 
+                        "PulseAudio started successfully", 
+                        time.time() - start_time
+                    )
+                else:
+                    self.add_test_result(
+                        "PulseAudio", False, 
+                        "PulseAudio not working", 
+                        time.time() - start_time
+                    )
+                    return False
+            
+            # Test audio capture capability
+            start_time = time.time()
+            venv_python = f"cd {self.install_dir} && uv run python"
+            
+            audio_test = """
+import sounddevice as sd
+import numpy as np
 
+try:
+    # List audio devices
+    devices = sd.query_devices()
+    print(f'Found {len(devices)} audio devices')
+    
+    # Test recording capability
+    sample_rate = 16000
+    duration = 0.1  # 100ms test
+    
+    # Record a short sample
+    audio_data = sd.rec(int(duration * sample_rate), samplerate=sample_rate, channels=1)
+    sd.wait()
+    
+    print(f'Audio recording test successful: {audio_data.shape}')
+    
+except Exception as e:
+    print(f'Audio test failed: {e}')
+    import sys
+    sys.exit(1)
+"""
+            
+            test_script = os.path.join(self.temp_dir, "audio_test.py")
+            with open(test_script, 'w') as f:
+                f.write(audio_test)
+            
+            exit_code, stdout, stderr = self.run_command(
+                f"{venv_python} {test_script}", 
+                check=False,
+                timeout=30
+            )
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "Audio Capture", True, 
+                    "Audio capture working", 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    "Audio Capture", False, 
+                    f"Audio capture failed: {stderr}", 
+                    time.time() - start_time
+                )
+                # Don't return False here as audio might not be available in CI
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"Audio system validation failed: {e}")
+            return False
+    
+    def validate_model_system(self) -> bool:
+        """Validate model loading and management system"""
+        logger.info("=== Validating Model System ===")
+        
+        try:
+            venv_python = f"cd {self.install_dir} && uv run python"
+            
+            # Test model manager
+            start_time = time.time()
+            model_test = """
+import sys
+sys.path.insert(0, '.')
+from src.models.manager import ModelManager
+from src.config.manager import ConfigurationManager
+
+try:
+    config_manager = ConfigurationManager()
+    config = config_manager.get_config()
+    
+    model_manager = ModelManager(config)
+    print('Model manager created successfully')
+    
+    # Test model cache directory creation
+    cache_dir = model_manager.cache_dir
+    print(f'Model cache directory: {cache_dir}')
+    
+    # Test model registry
+    registry = model_manager.get_model_registry()
+    print(f'Model registry loaded with {len(registry)} entries')
+    
+except Exception as e:
+    print(f'Model system test failed: {e}')
+    sys.exit(1)
+"""
+            
+            test_script = os.path.join(self.temp_dir, "model_test.py")
+            with open(test_script, 'w') as f:
+                f.write(model_test)
+            
+            exit_code, stdout, stderr = self.run_command(
+                f"cd {os.getcwd()} && {venv_python} {test_script}", 
+                check=False
+            )
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "Model System", True, 
+                    "Model management system working", 
+                    time.time() - start_time
+                )
+            else:
+                self.add_test_result(
+                    "Model System", False, 
+                    f"Model system failed: {stderr}", 
+                    time.time() - start_time
+                )
+                return False
+            
+            # Test GPU availability for models if enabled
+            if self.gpu_enabled:
+                start_time = time.time()
+                gpu_test = """
+import torch
+import sys
+
+try:
+    if torch.cuda.is_available():
+        device_count = torch.cuda.device_count()
+        device_name = torch.cuda.get_device_name(0)
+        print(f'CUDA available: {device_count} device(s)')
+        print(f'Primary device: {device_name}')
+        
+        # Test GPU memory
+        torch.cuda.empty_cache()
+        memory_allocated = torch.cuda.memory_allocated(0)
+        memory_cached = torch.cuda.memory_reserved(0)
+        print(f'GPU memory - Allocated: {memory_allocated}, Cached: {memory_cached}')
+        
+    else:
+        print('CUDA not available')
+        sys.exit(1)
+        
+except Exception as e:
+    print(f'GPU test failed: {e}')
+    sys.exit(1)
+"""
+                
+                test_script = os.path.join(self.temp_dir, "gpu_test.py")
+                with open(test_script, 'w') as f:
+                    f.write(gpu_test)
+                
+                exit_code, stdout, stderr = self.run_command(
+                    f"{venv_python} {test_script}", 
+                    check=False
+                )
+                
+                if exit_code == 0:
+                    self.add_test_result(
+                        "GPU Support", True, 
+                        "GPU support working for models", 
+                        time.time() - start_time
+                    )
+                else:
+                    self.add_test_result(
+                        "GPU Support", False, 
+                        f"GPU support failed: {stderr}", 
+                        time.time() - start_time
+                    )
+                    return False
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"Model system validation failed: {e}")
+            return False
+    
+    def validate_gui_system(self) -> bool:
+        """Validate GUI system (basic test without display)"""
+        logger.info("=== Validating GUI System ===")
+        
+        try:
+            venv_python = f"cd {self.install_dir} && uv run python"
+            
+            # Test GUI imports and basic functionality
+            start_time = time.time()
+            gui_test = """
+import sys
+import os
+
+# Set up headless mode
+os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+
+try:
+    from PyQt6.QtWidgets import QApplication, QMainWindow, QLabel
+    from PyQt6.QtCore import QTimer
+    
+    # Create application
+    app = QApplication(sys.argv)
+    
+    # Test basic widget creation
+    window = QMainWindow()
+    label = QLabel("Test")
+    window.setCentralWidget(label)
+    
+    print('GUI components created successfully')
+    
+    # Test application event loop (briefly)
+    timer = QTimer()
+    timer.timeout.connect(app.quit)
+    timer.start(100)  # Quit after 100ms
+    
+    app.exec()
+    print('GUI event loop test completed')
+    
+except Exception as e:
+    print(f'GUI test failed: {e}')
+    sys.exit(1)
+"""
+            
+            test_script = os.path.join(self.temp_dir, "gui_test.py")
+            with open(test_script, 'w') as f:
+                f.write(gui_test)
+            
+            exit_code, stdout, stderr = self.run_command(
+                f"{venv_python} {test_script}", 
+                check=False,
+                timeout=30
+            )
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "GUI System", True, 
+                    "GUI system working (headless mode)", 
+                    time.time() - start_time
+                )
+                return True
+            else:
+                self.add_test_result(
+                    "GUI System", False, 
+                    f"GUI system failed: {stderr}", 
+                    time.time() - start_time
+                )
+                return False
+                
+        except Exception as e:
+            logger.error(f"GUI system validation failed: {e}")
+            return False
+    
+    def validate_integration(self) -> bool:
+        """Validate end-to-end integration"""
+        logger.info("=== Validating Integration ===")
+        
+        try:
+            venv_python = f"cd {self.install_dir} && uv run python"
+            
+            # Test application startup (dry run)
+            start_time = time.time()
+            integration_test = """
+import sys
+import os
+sys.path.insert(0, '.')
+
+# Set up headless mode
+os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+os.environ['MAKO_HEADLESS'] = '1'
+
+try:
+    from src.config.manager import ConfigurationManager
+    from src.models.manager import ModelManager
+    from src.audio.processor import AudioProcessor
+    from src.asr.manager import ASRManager
+    from src.mt.manager import MTManager
+    
+    print('All core modules imported successfully')
+    
+    # Test configuration
+    config_manager = ConfigurationManager()
+    config = config_manager.get_config()
+    print('Configuration loaded')
+    
+    # Test model manager
+    model_manager = ModelManager(config)
+    print('Model manager initialized')
+    
+    # Test audio processor (without actual audio)
+    audio_processor = AudioProcessor(config)
+    print('Audio processor initialized')
+    
+    # Test ASR manager
+    asr_manager = ASRManager(config, model_manager)
+    print('ASR manager initialized')
+    
+    # Test MT manager
+    mt_manager = MTManager(config, model_manager)
+    print('MT manager initialized')
+    
+    print('Integration test completed successfully')
+    
+except Exception as e:
+    print(f'Integration test failed: {e}')
+    import traceback
+    traceback.print_exc()
+    sys.exit(1)
+"""
+            
+            test_script = os.path.join(self.temp_dir, "integration_test.py")
+            with open(test_script, 'w') as f:
+                f.write(integration_test)
+            
+            exit_code, stdout, stderr = self.run_command(
+                f"cd {os.getcwd()} && {venv_python} {test_script}", 
+                check=False,
+                timeout=60
+            )
+            
+            if exit_code == 0:
+                self.add_test_result(
+                    "Integration Test", True, 
+                    "Core integration working", 
+                    time.time() - start_time
+                )
+                return True
+            else:
+                self.add_test_result(
+                    "Integration Test", False, 
+                    f"Integration test failed: {stderr}", 
+                    time.time() - start_time
+                )
+                return False
+                
+        except Exception as e:
+            logger.error(f"Integration validation failed: {e}")
+            return False
+    
+    def cleanup(self):
+        """Clean up temporary files"""
+        if self.temp_dir and os.path.exists(self.temp_dir):
+            try:
+                import shutil
+                shutil.rmtree(self.temp_dir)
+                logger.info(f"Cleaned up temporary directory: {self.temp_dir}")
+            except Exception as e:
+                logger.warning(f"Failed to clean up temporary directory: {e}")
+    
+    def generate_report(self) -> Dict:
+        """Generate validation report"""
+        total_tests = len(self.test_results)
+        passed_tests = sum(1 for result in self.test_results if result['passed'])
+        failed_tests = total_tests - passed_tests
+        
+        report = {
+            'validation_date': datetime.now().isoformat(),
+            'system_info': {
+                'platform': platform.platform(),
+                'python_version': sys.version,
+                'gpu_enabled': self.gpu_enabled,
+                'wheel_path': self.wheel_path
+            },
+            'summary': {
+                'total_tests': total_tests,
+                'passed_tests': passed_tests,
+                'failed_tests': failed_tests,
+                'success_rate': (passed_tests / total_tests * 100) if total_tests > 0 else 0
+            },
+            'test_results': self.test_results
+        }
+        
+        return report
+    
+    def run_validation(self) -> bool:
+        """Run complete validation suite"""
+        logger.info("Starting Mako Production Deployment Validation")
+        logger.info("=" * 60)
+        
+        try:
+            # Run validation steps
+            steps = [
+                ("System Requirements", self.validate_system_requirements),
+                ("System Dependencies", self.validate_system_dependencies),
+                ("uv Installation", self.validate_uv_installation),
+                ("Package Installation", self.validate_package_installation),
+                ("Configuration", self.validate_configuration),
+                ("Audio System", self.validate_audio_system),
+                ("Model System", self.validate_model_system),
+                ("GUI System", self.validate_gui_system),
+                ("Integration", self.validate_integration),
+            ]
+            
+            overall_success = True
+            
+            for step_name, step_function in steps:
+                logger.info(f"\n--- {step_name} ---")
+                try:
+                    success = step_function()
+                    if not success:
+                        overall_success = False
+                        logger.error(f"{step_name} validation failed")
+                except Exception as e:
+                    logger.error(f"{step_name} validation error: {e}")
+                    overall_success = False
+            
+            # Generate and save report
+            report = self.generate_report()
+            
+            report_file = "production_deployment_validation_report.json"
+            with open(report_file, 'w') as f:
+                json.dump(report, f, indent=2)
+            
+            logger.info(f"\nValidation report saved to: {report_file}")
+            
+            # Print summary
+            logger.info("\n" + "=" * 60)
+            logger.info("VALIDATION SUMMARY")
+            logger.info("=" * 60)
+            logger.info(f"Total tests: {report['summary']['total_tests']}")
+            logger.info(f"Passed: {report['summary']['passed_tests']}")
+            logger.info(f"Failed: {report['summary']['failed_tests']}")
+            logger.info(f"Success rate: {report['summary']['success_rate']:.1f}%")
+            
+            if overall_success:
+                logger.info("\n🎉 All validations passed! Production deployment is ready.")
+            else:
+                logger.error("\n❌ Some validations failed. Please check the issues above.")
+            
+            return overall_success
+            
+        except Exception as e:
+            logger.error(f"Validation suite failed: {e}")
+            return False
+        finally:
+            self.cleanup()
 
 def main():
-    """Main entry point for the validation script."""
-    import argparse
-    
-    parser = argparse.ArgumentParser(description="Validate production deployment")
-    parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
-    parser.add_argument("--output", "-o", help="Output report to JSON file")
-    parser.add_argument("--format", choices=["json", "text"], default="text", help="Output format")
+    """Main function"""
+    parser = argparse.ArgumentParser(
+        description="Validate Mako production deployment package"
+    )
+    parser.add_argument(
+        "--wheel", 
+        help="Path to wheel file to test"
+    )
+    parser.add_argument(
+        "--gpu", 
+        action="store_true", 
+        help="Enable GPU testing"
+    )
+    parser.add_argument(
+        "--verbose", 
+        action="store_true", 
+        help="Enable verbose logging"
+    )
     
     args = parser.parse_args()
     
-    # Run validation
-    validator = ProductionValidator(verbose=args.verbose)
-    report = validator.validate_deployment()
+    if args.verbose:
+        logging.getLogger().setLevel(logging.DEBUG)
     
-    # Output results
-    if args.format == "json":
-        report_dict = {
-            "timestamp": report.timestamp.isoformat(),
-            "system_info": report.system_info,
-            "validation_results": [
-                {
-                    "name": r.name,
-                    "passed": r.passed,
-                    "message": r.message,
-                    "details": r.details,
-                    "execution_time_ms": r.execution_time_ms
-                }
-                for r in report.validation_results
-            ],
-            "overall_success": report.overall_success,
-            "total_execution_time_ms": report.total_execution_time_ms,
-            "recommendations": report.recommendations
-        }
-        
-        if args.output:
-            with open(args.output, 'w') as f:
-                json.dump(report_dict, f, indent=2)
-            print(f"Report saved to {args.output}")
-        else:
-            print(json.dumps(report_dict, indent=2))
-    else:
-        # Text format
-        print("=" * 80)
-        print("PRODUCTION DEPLOYMENT VALIDATION REPORT")
-        print("=" * 80)
-        print(f"Timestamp: {report.timestamp}")
-        print(f"Overall Status: {'PASS' if report.overall_success else 'FAIL'}")
-        print(f"Total Execution Time: {report.total_execution_time_ms:.0f}ms")
-        print()
-        
-        print("SYSTEM INFORMATION:")
-        print("-" * 40)
-        for key, value in report.system_info.items():
-            if isinstance(value, list):
-                print(f"{key}: {', '.join(map(str, value))}")
-            else:
-                print(f"{key}: {value}")
-        print()
-        
-        print("VALIDATION RESULTS:")
-        print("-" * 40)
-        passed_count = sum(1 for r in report.validation_results if r.passed)
-        total_count = len(report.validation_results)
-        print(f"Passed: {passed_count}/{total_count}")
-        print()
-        
-        for result in report.validation_results:
-            status = "PASS" if result.passed else "FAIL"
-            print(f"[{status}] {result.name}: {result.message}")
-            if result.execution_time_ms > 0:
-                print(f"        Execution time: {result.execution_time_ms:.0f}ms")
-        print()
-        
-        if report.recommendations:
-            print("RECOMMENDATIONS:")
-            print("-" * 40)
-            for rec in report.recommendations:
-                print(rec)
-        
-        if args.output:
-            with open(args.output, 'w') as f:
-                f.write(f"Production Deployment Validation Report\n")
-                f.write(f"Generated: {report.timestamp}\n")
-                f.write(f"Overall Status: {'PASS' if report.overall_success else 'FAIL'}\n\n")
-                
-                f.write("Validation Results:\n")
-                for result in report.validation_results:
-                    status = "PASS" if result.passed else "FAIL"
-                    f.write(f"[{status}] {result.name}: {result.message}\n")
-                
-                f.write("\nRecommendations:\n")
-                for rec in report.recommendations:
-                    f.write(f"{rec}\n")
-            
-            print(f"\nReport saved to {args.output}")
+    # Create validator
+    validator = ProductionValidator(
+        wheel_path=args.wheel,
+        gpu_enabled=args.gpu
+    )
+    
+    # Run validation
+    success = validator.run_validation()
     
     # Exit with appropriate code
-    sys.exit(0 if report.overall_success else 1)
-
+    sys.exit(0 if success else 1)
 
 if __name__ == "__main__":
     main()

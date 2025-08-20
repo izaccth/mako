@@ -11,6 +11,7 @@ from src.models.resource_monitor import (
 )
 
 
+@pytest.mark.unit
 class TestResourceMonitor:
     """Test cases for ResourceMonitor."""
     

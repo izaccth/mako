@@ -1,4 +1,17 @@
-"""Setup script for the real-time offline interpretation system."""
+"""
+DEPRECATED: This setup.py file is deprecated in favor of pyproject.toml
+
+This setup.py file has been replaced by pyproject.toml as part of the migration to uv.
+Please use the following commands instead:
+  - To install the project: uv sync
+  - To install in development mode: uv sync --dev
+  - To build the project: uv build
+
+This file is kept temporarily for rollback purposes and will be removed in a future version.
+All project configuration should now be done through pyproject.toml
+
+Setup script for the real-time offline interpretation system.
+"""
 
 from setuptools import setup, find_packages
 from pathlib import Path
@@ -18,14 +31,14 @@ if requirements_file.exists():
         ]
 
 setup(
-    name="realtime-offline-interpretation",
+    name="mako",
     version="0.1.0",
-    author="Real-time Interpretation Team",
-    author_email="team@interpretation.local",
+    author="izaccth",
+    author_email="izaccth@users.noreply.github.com",
     description="A real-time offline interpretation system for Thai-English language pairs",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/interpretation-team/realtime-offline-interpretation",
+    url="https://github.com/izaccth/mako",
     packages=find_packages(),
     classifiers=[
         "Development Status :: 3 - Alpha",

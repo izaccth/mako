@@ -17,7 +17,9 @@ class TestNLLBBackend:
     def backend(self):
         """Create NLLB-200 backend instance."""
         with patch('src.mt.nllb_backend.TRANSFORMERS_AVAILABLE', True):
-            return NLLBBackend()
+            with patch('src.mt.nllb_backend.torch') as mock_torch:
+                mock_torch.cuda.is_available.return_value = True
+                return NLLBBackend()
     
     @pytest.fixture
     def mock_model(self):
